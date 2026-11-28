@@ -276,6 +276,10 @@ source publication. Full bootc installation, UEFI lifecycle/update/rollback,
 Secure Boot and Proxmox qualification remain separate pending work. Unsigned
 shim and pinned GRUB are not a Secure Boot claim.
 
+The [Secure Boot guide](secure-boot.md) describes the isolated OVMF probe,
+its acceptance criteria and how a signed Nix-built payload could fit the bootc
+installation and rollback path.
+
 Retained native source selections, locks, advisory scope and maintenance duties:
 
 - [Container runtime corrections](nix/container-security.md)
