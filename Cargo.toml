@@ -63,7 +63,7 @@ ryu-js = "1.0"
 ladybom = { version = "=0.1.0", path = "crates/ladybom", default-features = false }
 ladybom-graph = { version = "=0.1.0", path = "crates/ladybom-graph" }
 time = { version = "0.3", features = ["formatting", "parsing"] }
-packageurl = "0.6"
+packageurl = "0.7"
 semver = "1"
 node-semver = "2"
 pep440_rs = "0.7"
