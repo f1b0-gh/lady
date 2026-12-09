@@ -22,8 +22,7 @@ The Docker driver must permit the broker's controlled volume configuration; reso
 admission remains enabled. Ordinary `destroy` seals the broker,
 retains a verified storage archive and removes the original sandbox and volumes.
 `--discard-work` refuses broker state. `destroy::cancel_broker` handles interrupted
-provisioning against the original operation. The governed retained-receiver bridge
-is still being integrated; this is not yet a complete task lifecycle API.
+provisioning against the original operation. This interface covers broker storage and recovery. The retained-receiver lifecycle is outside this interface.
 
 For an embedding host that obtains host policy approval between planning and effects,
 use `app::select_plan` followed by `app::apply_broker_expected`. Retain the

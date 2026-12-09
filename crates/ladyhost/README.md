@@ -2,7 +2,7 @@
 
 Set up GitHub projects and publish/integrate signed Jujutsu candidates from the
 host. Forge tokens, signing keys and repository authority stay outside sandboxes.
-[Ladyshell](https://github.com/f1b0-gh/lady/blob/main/docs/usage.md) owns sandbox
+[Ladyshell](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/docs/usage.md) owns sandbox
 execution and source handoff.
 
 The Rust library depends on pinned upstream jjpr; it has no Ladyshell, Nickel,
@@ -256,7 +256,7 @@ python3 -m unittest discover -s examples/ladyhost/scenario
 ```
 
 Tests cover refusals/recovery, App setup, publication journaling,
-signatures/approval/CI and conflict review. [Scenario instructions](https://github.com/f1b0-gh/lady/blob/main/examples/ladyhost/README.md)
+signatures/approval/CI and conflict review. [Scenario instructions](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/examples/ladyhost/README.md)
 separate synthetic tests, native jj and live fixture requirements. Passing them
 does not qualify private plans, new platforms, large projects or unattended merge.
 The Python scenario suite lives in the repository and is not part of the Cargo
@@ -266,6 +266,8 @@ Registry requirements are centralized in the root manifest: jjpr 0.45.1,
 anyhow 1.0.104, serde 1.0.229 and serde_json 1.0.154. Cargo.lock is authoritative.
 Inherited base64/windows-sys splits are maintenance debt, not blanket exceptions.
 Ladyhost maintainers review these contexts with the next jjpr/parent update,
-no later than 2027-02-06. Follow the [dependency policy](https://github.com/f1b0-gh/lady/blob/main/docs/dependencies.md)
+no later than 2027-02-06. Follow the [dependency policy](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/docs/dependencies.md)
 for exact source/version comparisons and fresh all-platform advisory coverage;
 historical publication tests do not provide a current security clearance.
+
+[Published 0.1.0 source](https://github.com/f1b0-gh/lady/tree/ladyhost-v0.1.0) · [Archive checksum](https://crates.io/api/v1/crates/ladyhost/0.1.0)

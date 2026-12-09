@@ -1,0 +1,15 @@
+# Published packages
+
+Ladybom, Ladyboot and Ladyhost have independent 0.1.0 releases. Ladyshell and its CLI are at 0.2.0. Choose the guide and source tag for the tool you install.
+
+| Package | Source | SHA-256 of the .crate archive |
+| --- | --- | --- |
+| [ladyshell-cli 0.2.0](https://crates.io/crates/ladyshell-cli/0.2.0) | [ladyshell-v0.2.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.2.0) | [`004f8ba31215c4eb97aa455961d9f9f52980bed637c9b4f6c57b7e98fb3c8217`](https://crates.io/api/v1/crates/ladyshell-cli/0.2.0) |
+| [ladyshell 0.2.0](https://crates.io/crates/ladyshell/0.2.0) | [ladyshell-v0.2.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.2.0) | [`17ad072f1c90c131fc7ce2dd9509f87610d44237d7fd1e7dcbfe91ee1c8f028d`](https://crates.io/api/v1/crates/ladyshell/0.2.0) |
+| [ladybom 0.1.0](https://crates.io/crates/ladybom/0.1.0) | [ladybom-v0.1.0](https://github.com/f1b0-gh/lady/tree/ladybom-v0.1.0) | [`90d11351c9c0c711cc7e2d20be42fe9860f9aa0d141743520e12f941ef4a629c`](https://crates.io/api/v1/crates/ladybom/0.1.0) |
+| [ladybom-cli 0.1.0](https://crates.io/crates/ladybom-cli/0.1.0) | [ladybom-v0.1.0](https://github.com/f1b0-gh/lady/tree/ladybom-v0.1.0) | [`37bdbcec7cff29293a477156bd6f081b6db2dfa24b6160d6471a840a46644fad`](https://crates.io/api/v1/crates/ladybom-cli/0.1.0) |
+| [ladybom-graph 0.1.0](https://crates.io/crates/ladybom-graph/0.1.0) | [ladybom-v0.1.0](https://github.com/f1b0-gh/lady/tree/ladybom-v0.1.0) | [`a671f3961189899f1757b4709a7268d8bef95fe479044def0e56abefa5f79aa6`](https://crates.io/api/v1/crates/ladybom-graph/0.1.0) |
+| [ladyboot 0.1.0](https://crates.io/crates/ladyboot/0.1.0) | [ladyboot-v0.1.0](https://github.com/f1b0-gh/lady/tree/ladyboot-v0.1.0) | [`98906c1e91d4c17d62916a8a343c7bb3c9ed119511abe3e0e8730a26e3ef4c95`](https://crates.io/api/v1/crates/ladyboot/0.1.0) |
+| [ladyhost 0.1.0](https://crates.io/crates/ladyhost/0.1.0) | [ladyhost-v0.1.0](https://github.com/f1b0-gh/lady/tree/ladyhost-v0.1.0) | [`d254d511a333cbf40e298ee2fcf9906001da0cac4c109541274acb4f5d698250`](https://crates.io/api/v1/crates/ladyhost/0.1.0) |
+
+To verify a download, hash the compressed archive with `sha256sum`. The crates.io version record links to the archive and gives its SHA-256. The packaged `.cargo_vcs_info.json` identifies the source commit.
