@@ -26,7 +26,7 @@ would need separate qualification.
 On Linux with stable Rust and a C compiler:
 
 ```sh
-cargo install ladyboot --version 0.1.0 --locked
+cargo install --registry crates-io ladyboot --version 0.1.0 --locked
 ladyboot --version
 ladyboot --help
 ```

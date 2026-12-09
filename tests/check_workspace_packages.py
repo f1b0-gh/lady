@@ -44,7 +44,7 @@ def archives(target, scratch):
     ))
     members = {p["name"]: p for p in metadata["packages"]}
     assert set(members) == NAMES, set(members)
-    run("cargo", "package", "--workspace", "--offline", "--locked", "--allow-dirty", "--no-verify")
+    run("cargo", "package", "--registry", "crates-io", "--workspace", "--offline", "--locked", "--allow-dirty", "--no-verify")
     expected_inputs = registry_inputs(ROOT / "Cargo.lock")
     packages, receipts = {}, {}
     for name, metadata in sorted(members.items()):

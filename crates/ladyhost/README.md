@@ -20,7 +20,7 @@ Install both executables from crates.io with stable Rust and a C compiler on
 Linux:
 
 ```sh
-cargo install ladyhost --version 0.1.0 --locked --bins
+cargo install --registry crates-io ladyhost --version 0.1.0 --locked --bins
 ladyhost help
 ladyhost help init
 ```
