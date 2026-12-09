@@ -4,6 +4,8 @@ Lady is a set of Linux tools for understanding a software project, running work
 in a controlled environment, building its operating-system image, and publishing
 reviewed changes.
 
+The component table links to the guide for each published tool. The [release record](docs/releases.md) gives the source tags and crates.io checksums for all seven packages.
+
 ## Why it exists
 
 A dependency inventory answers what a project declares. It does not tell you
@@ -17,10 +19,10 @@ owners.
 
 | Tool | Use it to | Guide |
 | --- | --- | --- |
-| **Ladybom** | Inventory Cargo, Python, npm and Go source metadata; export SBOMs; inspect dependency graphs and supplied security advisories | [CLI](crates/ladybom-cli/README.md) · [Rust API](crates/ladybom/README.md) |
-| **Ladyshell** | Prepare authorized OpenShell environments, run tasks and retain their state and exports | [Usage](docs/usage.md) |
-| **Ladyboot** | Describe system needs in Nickel and build bootc OS images with Nix | [Profiles and images](crates/ladyboot/README.md) |
-| **Ladyhost** | Keep GitHub credentials and signing keys on the host; publish and integrate reviewed Jujutsu commits | [Host workflow](crates/ladyhost/README.md) |
+| **Ladybom** | Inventory Cargo, Python, npm and Go source metadata; export SBOMs; inspect dependency graphs and supplied security advisories | [CLI](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/crates/ladybom-cli/README.md) · [Rust API](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/crates/ladybom/README.md) |
+| **Ladyshell** | Prepare authorized OpenShell environments, run tasks and retain their state and exports | [Usage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/usage.md) |
+| **Ladyboot** | Describe system needs in Nickel and build bootc OS images with Nix | [Profiles and images](https://github.com/f1b0-gh/lady/blob/ladyboot-v0.1.0/crates/ladyboot/README.md) |
+| **Ladyhost** | Keep GitHub credentials and signing keys on the host; publish and integrate reviewed Jujutsu commits | [Host workflow](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/crates/ladyhost/README.md) |
 
 ## Start with an inventory
 
@@ -29,12 +31,12 @@ Nickel, Nix, OpenShell or a model provider. Cargo's first build may download
 packages; scanning itself does not access the network or execute project code.
 
 ```sh
-cargo install ladybom-cli --version 0.1.0 --locked
+cargo install --registry crates-io ladybom-cli --version 0.1.0 --locked
 ladybom scan --project /absolute/path/to/project --json
 ```
 
 For the minimal build or a local Cargo installation, see the
-[CLI build choices](crates/ladybom-cli/README.md#build-and-install-choices).
+[CLI build choices](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/crates/ladybom-cli/README.md#build-and-install-choices).
 
 For a CycloneDX SBOM, write outside the scanned project:
 
@@ -46,7 +48,7 @@ ladybom scan --project /absolute/path/to/project \
 Read the report's coverage and diagnostics. Unsupported inputs and unresolved
 identities remain gaps; a successful scan is not a security clearance.
 Nix/Go artifacts use a separate,
-[explicit collection workflow](docs/artifact-sbom.md).
+[explicit collection workflow](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/docs/artifact-sbom.md).
 
 ## How it works
 
@@ -76,7 +78,7 @@ cargo build --workspace --locked
 ```
 
 This builds the tools as separate executables. For a first sandbox, follow the
-[Ladyshell starting path](docs/usage.md#first-run).
+[Ladyshell starting path](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/usage.md#first-run).
 
 Cargo uses the published `nickel-util =0.1.0` release pinned in `Cargo.lock`.
 No sibling checkout is required. See the [build guide](docs/development.md)

@@ -16,12 +16,12 @@ trusted Lady resource tree selected with `--resources`. The crate includes its
 compile-time audit assets; it does not install or download a complete runtime
 workspace, Nix recipes, provider configuration or credentials.
 
-See the [usage guide](https://github.com/f1b0-gh/lady/blob/main/docs/usage.md),
-[audit guide](https://github.com/f1b0-gh/lady/blob/main/docs/audits/usage.md) and
-[development guide](https://github.com/f1b0-gh/lady/blob/main/docs/development.md).
+See the [usage guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/usage.md),
+[audit guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/audits/usage.md) and
+[development guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/development.md).
 
 For the optional bounded broker storage primitives and their current integration
-limits, see [bounded storage](https://github.com/f1b0-gh/lady/blob/main/docs/broker-storage.md).
+limits, see [bounded storage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/broker-storage.md).
 
 Embedding hosts can retain `state::Selection` before obtaining policy approval.
 It binds the original state directory's device/inode and a record digest; it
@@ -54,18 +54,6 @@ Lady's own code uses [Apache-2.0](LICENSE). The imported
 [audit methods](resources/audit/security-audit/LICENSE) retain their MIT notices.
 [Provenance](resources/audit/provenance.json) records their sources and adaptations.
 
-The optional sandbox profile uses the provider-neutral [worker contract](https://github.com/f1b0-gh/lady/blob/main/docs/sandbox-worker.md). Application adapters live outside Ladyshell; no application-specific executable or task schema is required.
+The optional sandbox profile uses the provider-neutral [worker contract](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/sandbox-worker.md). Application adapters live outside Ladyshell; no application-specific executable or task schema is required.
 
-On the unreleased development branch, `execution::upload_before` adds an exclusive
-Unix-seconds initiation deadline to `upload`. The host clock is checked before
-preflight and again immediately before transport; expiry, clock failure and
-observed clock rollback refuse initiation. This bound grants no authority and
-does not cancel an already started transfer. The existing transfer timeout,
-verified runtime/storage checks and retained partial-intake rules still apply.
-The existing `upload` signature and behavior remain available.
-
-Native configurations may explicitly select `sandbox.mode = "offline"` and omit
-`provider` for workloads without model access. The effective network policy and
-provider list must both be empty; normal native configurations retain their
-provider requirement. See the [offline workload and recovery guide](https://github.com/f1b0-gh/lady/blob/main/docs/usage.md#offline-native-workloads)
-for image inputs, supported commands and bounded cold-start recovery.
+[Published 0.2.0 source](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.2.0) · [Archive checksum](https://crates.io/api/v1/crates/ladyshell/0.2.0)

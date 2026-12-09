@@ -1,4 +1,5 @@
 [package]
+publish = ["kellnr", "crates-io"]
 license = "Apache-2.0 AND MIT"
 name = "ladyshell"
 version = "0.2.0"

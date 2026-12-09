@@ -5,7 +5,7 @@ their state and evidence. A dependency report grants no execution or network
 permissions. Execution requires verified identity and effective confinement.
 
 ```sh
-cargo install ladyshell-cli --version 0.2.0 --locked
+cargo install --registry crates-io ladyshell-cli --version 0.2.0 --locked
 ladyshell --help
 audit-validator --version
 ```
@@ -27,3 +27,5 @@ and tests the portable validator interface outside the checkout.
 
 Lady code is Apache-2.0 licensed. The bundled audit validator and imported audit
 materials retain their MIT license and copyright notices.
+
+[Published 0.2.0 source](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.2.0) · [Archive checksum](https://crates.io/api/v1/crates/ladyshell-cli/0.2.0)

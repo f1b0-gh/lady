@@ -59,8 +59,8 @@ def extract_archives(target, scratch):
     names = [part for name in PACKAGES for part in ("-p", name)]
     # Cargo 1.99.1 verifies the core individually. Its multiple-package verifier
     # fails to look up an unpublished dependency's checksum in the staging registry.
-    cargo("package", "--locked", "--allow-dirty", "-p", PACKAGES[0])
-    cargo("package", "--locked", "--allow-dirty", "--no-verify", *names)
+    cargo("package", "--registry", "crates-io", "--locked", "--allow-dirty", "-p", PACKAGES[0])
+    cargo("package", "--registry", "crates-io", "--locked", "--allow-dirty", "--no-verify", *names)
     packages = {}
     checksums = {}
     workspace_inputs = registry_inputs(ROOT / "Cargo.lock")
