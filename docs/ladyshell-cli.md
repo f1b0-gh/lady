@@ -5,7 +5,7 @@ their state and evidence. A dependency report grants no execution or network
 permissions. Execution requires verified identity and effective confinement.
 
 ```sh
-cargo install ladyshell-cli --version 0.2.0 --locked
+cargo install --registry crates-io ladyshell-cli --version 0.2.0 --locked
 ladyshell --help
 audit-validator --version
 ```

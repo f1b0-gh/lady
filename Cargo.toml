@@ -3,6 +3,7 @@ members = ["crates/ladyshell", "crates/ladybom", "crates/ladybom-cli", "crates/l
 resolver = "2"
 
 [package]
+publish = ["kellnr", "crates-io"]
 license = "Apache-2.0 AND MIT"
 name = "ladyshell-cli"
 default-run = "ladyshell"

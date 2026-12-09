@@ -9,7 +9,7 @@ Install on Linux with stable Rust, a C compiler and Git.
 Cargo may download locked dependencies during the build.
 
 ```sh
-cargo install ladybom-cli --version 0.1.0 --locked
+cargo install --registry crates-io ladybom-cli --version 0.1.0 --locked
 ```
 
 With Cargo's installation directory on `PATH`, scan a project and keep any
@@ -31,8 +31,8 @@ Install either configuration from crates.io with Cargo.
 
 | Configuration | Command | Available commands |
 | --- | --- | --- |
-| Default (`graph`) | `cargo install ladybom-cli --version 0.1.0 --locked` | All commands below |
-| Minimal | `cargo install ladybom-cli --version 0.1.0 --locked --no-default-features` | `scan` (including CycloneDX), `artifact`, `interop`, `vuln`, `vxdf` |
+| Default (`graph`) | `cargo install --registry crates-io ladybom-cli --version 0.1.0 --locked` | All commands below |
+| Minimal | `cargo install --registry crates-io ladybom-cli --version 0.1.0 --locked --no-default-features` | `scan` (including CycloneDX), `artifact`, `interop`, `vuln`, `vxdf` |
 
 From a Lady source checkout, use `cargo install --locked --path crates/ladybom-cli`
 or `cargo build -p ladybom-cli --locked` to build without installing. Add

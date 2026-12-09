@@ -247,3 +247,17 @@ Live OpenShell, providers, Docker images and VMs require separate
 qualification. Bootc lifecycle, private GitHub policy and deployment checks
 have dedicated validation paths. Keep advisory and alignment review tied to the
 exact inputs and reference described above.
+
+## Cargo registry selection
+
+Cargo defaults to the `kellnr` alias for registry commands in this checkout.
+Set `CARGO_REGISTRIES_KELLNR_INDEX` to your environment's Cargo index URL
+(for a sparse index, include the `sparse+` prefix and the trailing slash).
+The index can also be set in the operator's Cargo configuration under
+`[registries.kellnr]`. Supply the token for that registry through the
+runner's credentials. Public dependencies continue to resolve from crates.io.
+
+Use `--registry crates-io` for public package checks and installs.
+After a release is verified on Kellnr, maintainers can separately publish
+the selected package and version from the same commit using
+`cargo publish -p PACKAGE --registry crates-io`.

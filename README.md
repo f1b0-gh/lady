@@ -29,7 +29,7 @@ Nickel, Nix, OpenShell or a model provider. Cargo's first build may download
 packages; scanning itself does not access the network or execute project code.
 
 ```sh
-cargo install ladybom-cli --version 0.1.0 --locked
+cargo install --registry crates-io ladybom-cli --version 0.1.0 --locked
 ladybom scan --project /absolute/path/to/project --json
 ```
 
