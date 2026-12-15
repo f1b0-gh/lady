@@ -92,3 +92,5 @@ See the component guides for usage and validation details.
 
 [Apache-2.0](LICENSE). The bundled audit validator retains its
 [MIT notice](crates/ladyshell/src/audit/validator/LICENSE-MIT).
+
+[Rust crate reference](docs/rust-crates.md)
