@@ -87,6 +87,18 @@ winner and reason. Recipes remain pinned to nixpkgs
 The Podman role selects GNU `cp` from already-delivered coreutils so bootupd can
 copy OSTree-deduplicated EFI files onto FAT. Other BusyBox commands are unchanged.
 
+The following installation fixes require the current source checkout.
+The Podman role configures GRUB to find Boot Loader Specification entries under
+`/boot/loader/entries` on a shared root filesystem, falling back to GRUB's
+default lookup for a separate boot volume.
+
+The base selects the same composefs-enabled `ostree-full` build as the pinned
+bootc package. The initramfs, deployed helpers and package plan use that one
+selection. On new installations `/home`, `/srv` and `/root` link to
+`/var/home`, `/var/srv` and `/var/roothome`. Systemd creates these directories
+under persistent storage. Review existing paths, data and local tmpfiles
+overrides before upgrading an older deployment. The recipes do not migrate data.
+
 Example endpoints are synthetic documentation addresses. Select real endpoints,
 server identities and trust explicitly before deployment. Profiles do not create
 SSH access, credentials, signing state, workloads or automatic updates. Compiled
@@ -212,6 +224,66 @@ Do not count those overlays as production OS size. `tests/boot.py`,
 `tests/podman_vm.py`, `tests/network_vm.py` and `tests/bootc_lifecycle.py` retain
 explicit qualification drivers; use their `--help` and new owned output folders.
 They do not grant access to unrelated disks, deployment credentials or state.
+
+### Installed disk qualification
+
+For this check and the native service checks below, run the commands from
+`crates/ladyboot` in the current source checkout. The published 0.1.0 recipes
+and drivers predate these changes.
+
+Build `bootc-podman-lifecycle-installer`, `qemu`, `mkfs` and `firmware` from
+the same flake. Supply their output paths in the variables below. Select a new
+absolute output directory under an owned directory with room for the installer,
+the sparse 16 GiB target and retained serial logs.
+
+```sh
+python3 tests/bootc_lifecycle.py --installer-rootfs "$INSTALLER" \
+  --qemu "$QEMU/bin/qemu-system-x86_64" --mkfs "$MKFS/bin/mkfs.ext4" \
+  --firmware "$FIRMWARE/FV" --output "$OUTPUT"
+```
+
+The default accelerator is TCG. Pass `--accel kvm` for a host with KVM access.
+Only the installer uses direct kernel loading. The driver boots the installed
+disk through UEFI, tests a truncated transfer and interrupts QEMU after staging
+and syncing an update. The next boot must run the original image with no active
+staged deployment. The guest retries the update and shuts down normally so
+OSTree can finalize it. The driver checks the running and rollback digests
+against the two OCI archives, persistent data, fresh boot IDs and identity
+conflict handling. Inspect `result.json` and each serial log. This isolated
+test has no NIC and does not qualify provider resets or Secure Boot.
+
+### Native services
+
+Before signing a trusted image with native services, check each program in
+the final assembled rootfs. Declare the guest paths and actual launch mode in
+a JSON file. Use `direct` when the kernel should open the embedded interpreter,
+or `loader` (the default) when the service invokes glibc's loader explicitly.
+
+```json
+[{
+  "program": "/usr/libexec/site/worker",
+  "interpreter": "/usr/libexec/site/runtime/ld-linux-x86-64.so.2",
+  "library_paths": ["/usr/libexec/site/runtime"],
+  "invocation": "loader"
+}]
+```
+
+```sh
+python3 tests/qualify_native_runtime.py --rootfs "$ROOTFS" \
+  --contract "$NATIVE_CONTRACT" --bwrap "$(command -v bwrap)"
+```
+
+The driver executes guest code with Bubblewrap in an isolated namespace with
+the guest root mounted read-only. The JSON report records the interpreter,
+launch mode and resolved libraries. Host libraries cannot fill missing guest
+dependencies. Use only reviewed executables and recipes.
+
+The direct-kernel driver `tests/boot.py` accepts the same `--native-contract`
+file with `--bwrap` and writes `native-runtime.json` before boot. Add
+`--systemd-analyze "$(command -v systemd-analyze)"` and one
+`--service-unit NAME.service` per installed unit to check executable paths
+and record `service-units.json`. Check service accounts, credentials and
+restarts separately in the booted guest.
 
 ## Runtime and network boundaries
 

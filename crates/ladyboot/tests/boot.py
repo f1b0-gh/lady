@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 import time
 
+from qualify_native_runtime import qualify, qualify_service_units
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -15,11 +17,25 @@ def main():
     parser.add_argument("--mkfs", required=True)
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument("--timeout", type=int, default=600, help="Wall-clock deadline for the TCG VM in seconds")
+    parser.add_argument("--native-contract", type=Path, help="Native executables to qualify in the assembled rootfs")
+    parser.add_argument("--bwrap", type=Path, help="Linux bubblewrap executable for native runtime qualification")
+    parser.add_argument("--service-unit", action="append", help="Installed systemd service to verify before boot")
+    parser.add_argument("--systemd-analyze", type=Path, help="systemd-analyze executable for validating guest units")
     args = parser.parse_args()
+    if (args.native_contract is None) != (args.bwrap is None):
+        parser.error("--native-contract and --bwrap must be supplied together")
+    if (args.service_unit is None) != (args.systemd_analyze is None):
+        parser.error("--service-unit and --systemd-analyze must be supplied together")
     kernels = list((args.rootfs / "usr/lib/modules").glob("*/vmlinuz"))
     if len(kernels) != 1:
         parser.error("Expected exactly one kernel in the built rootfs")
     args.report.mkdir(parents=True, exist_ok=False)
+    if args.native_contract is not None:
+        runtime = qualify(args.rootfs, args.bwrap, args.native_contract)
+        (args.report / "native-runtime.json").write_text(json.dumps(runtime, indent=2, sort_keys=True) + "\n")
+    if args.service_unit is not None:
+        units = qualify_service_units(args.rootfs, args.systemd_analyze, args.service_unit)
+        (args.report / "service-units.json").write_text(json.dumps(units, indent=2) + "\n")
     with tempfile.TemporaryDirectory(prefix="ladyboot-boot-") as temporary:
         disk = Path(temporary) / "root.ext4"
         with disk.open("xb") as handle:

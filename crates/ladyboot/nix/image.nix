@@ -3,6 +3,7 @@ let
   inherit (pkgs) lib;
   resolved = import ./resolve.nix { inherit pkgs profile; };
   inherit (resolved) kernel kernelModules systemd selected has plan;
+  inherit (resolved.catalog) ostree;
   modules = pkgs.makeModulesClosure {
     kernel = lib.getOutput "modules" kernel;
     rootModules = kernelModules;
@@ -39,7 +40,7 @@ let
     done
     mount -o rw "$resolved" /sysroot || fail "mount $rootdev"
     if [ -n "$ostree_boot" ]; then
-      ${pkgs.ostree}/lib/ostree/ostree-prepare-root /sysroot || fail "prepare ostree root"
+      ${ostree}/lib/ostree/ostree-prepare-root /sysroot || fail "prepare ostree root"
     fi
     mkdir -p /sysroot/proc /sysroot/sys /sysroot/dev /sysroot/run
     ln -s /usr/lib/ladyboot /run/current-system
@@ -56,7 +57,7 @@ let
       { source = pkgs.busybox + "/bin"; }
       { source = pkgs.kmod + "/bin"; }
       { source = modules; target = "/modules"; }
-      { source = pkgs.ostree + "/lib/ostree/ostree-prepare-root"; }
+      { source = ostree + "/lib/ostree/ostree-prepare-root"; }
       { source = pkgs.writeText "prepare-root.conf" "[composefs]\nenabled=true\n"; target = "/usr/lib/ostree/prepare-root.conf"; }
     ];
     compressor = "zstd";
@@ -76,6 +77,9 @@ let
     ln -s usr/bin "$out/sbin"
     ln -s usr/lib "$out/lib"
     ln -s sysroot/ostree "$out/ostree"
+    ln -s var/home "$out/home"
+    ln -s var/srv "$out/srv"
+    ln -s var/roothome "$out/root"
     while read -r path; do cp -a "$path" "$out/usr/lib/nix/store/"; done < ${closure}/store-paths
     python3 ${./inventory.py} link "$out" ${planJSON}
     cp -a ${systemd}/lib/systemd "$out/usr/lib/systemd"
@@ -95,9 +99,17 @@ let
     cp -a ${systemd}/example/tmpfiles.d/. "$out/usr/lib/tmpfiles.d/"
     cp -a ${systemd}/example/sysusers.d/. "$out/usr/lib/sysusers.d/"
     chmod -R u+w "$out/usr/lib/tmpfiles.d" "$out/usr/lib/sysusers.d"
-    ln -s ${pkgs.ostree}/lib/ostree/ostree-remount "$out/usr/lib/ostree/ostree-remount"
-    cp ${pkgs.ostree}/lib/systemd/system/ostree-*.service "$out/usr/lib/systemd/system/"
-    cp ${pkgs.ostree}/lib/systemd/system-generators/ostree-system-generator "$out/usr/lib/systemd/system-generators/"
+    # The installed deployment is read-only. Create writable state directly
+    # under /var and leave the permissions of / to the image builder.
+    substituteInPlace "$out/usr/lib/tmpfiles.d/home.conf" \
+      --replace-fail ' /home ' ' /var/home ' --replace-fail ' /srv ' ' /var/srv '
+    substituteInPlace "$out/usr/lib/tmpfiles.d/provision.conf" \
+      --replace-fail ' /root' ' /var/roothome'
+    substituteInPlace "$out/usr/lib/tmpfiles.d/root.conf" \
+      --replace-fail 'z / 555 - - -' '# Immutable deployment root'
+    ln -s ${ostree}/lib/ostree/ostree-remount "$out/usr/lib/ostree/ostree-remount"
+    cp ${ostree}/lib/systemd/system/ostree-*.service "$out/usr/lib/systemd/system/"
+    cp ${ostree}/lib/systemd/system-generators/ostree-system-generator "$out/usr/lib/systemd/system-generators/"
     mkdir -p "$out/etc/systemd/system-generators"
     ln -s /usr/lib/systemd/system-generators/ostree-system-generator "$out/etc/systemd/system-generators/ostree-system-generator"
     cp ${kernel}/bzImage "$out/usr/lib/modules/${kernel.modDirVersion}/vmlinuz"
@@ -115,7 +127,6 @@ let
     printf 'root:x:0:0:root:/root:/bin/sh\n' > "$out/etc/passwd"
     printf 'root:x:0:\n' > "$out/etc/group"
     printf 'u root 0 "Root" /root /bin/sh\n' > "$out/usr/lib/sysusers.d/root.conf"
-    printf 'd /var/log 0755 root root -\nd /var/lib 0755 root root -\nL /var/run - - - - ../run\n' > "$out/usr/lib/tmpfiles.d/state.conf"
     touch "$out/etc/machine-id"
     mkdir -p "$out/etc/systemd/system/multi-user.target.wants" "$out/etc/systemd/system/local-fs.target.wants"
     ln -s /usr/lib/systemd/system/multi-user.target "$out/etc/systemd/system/default.target"

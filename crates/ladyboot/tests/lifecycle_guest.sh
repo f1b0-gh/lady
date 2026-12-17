@@ -29,7 +29,8 @@ rootless() {
 }
 observe() {
     . /etc/os-release
-    echo "LADYBOOT_OBSERVATION phase=$phase version=$VERSION_ID machine=$(cat /etc/machine-id) home_uid=$(stat -c %u /var/home/containers)"
+    boot_id=$(tr -d '-' < /proc/sys/kernel/random/boot_id)
+    echo "LADYBOOT_OBSERVATION phase=$phase version=$VERSION_ID machine=$(cat /etc/machine-id) home_uid=$(stat -c %u /var/home/containers) boot_id=$boot_id"
     cat /proc/cmdline
     test -d /sys/firmware/efi
     test -f /run/ostree-booted
@@ -82,14 +83,18 @@ case "$phase" in
         mv "$state/current.oci.tar.complete" "$state/current.oci.tar"
         bootc upgrade --check
         status metadata-only
-        echo stage > "$state/phase"
+        echo interrupt > "$state/phase"
         ;;
-    stage)
+    interrupt|stage)
         test "$VERSION_ID" = 1
         persist
         bootc upgrade
         status staged-update
-        echo updated > "$state/phase"
+        if [ "$phase" = interrupt ]; then
+            echo stage > "$state/phase"
+        else
+            echo updated > "$state/phase"
+        fi
         ;;
     updated)
         test "$VERSION_ID" = 2
@@ -120,3 +125,8 @@ case "$phase" in
 esac
 sync
 echo "LADYBOOT_PHASE_OK $phase"
+if [ "$phase" = interrupt ]; then
+    echo LADYBOOT_RESET_READY
+    sleep 120
+    exit 1
+fi

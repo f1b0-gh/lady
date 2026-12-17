@@ -7,6 +7,14 @@ from pathlib import Path
 import sys
 
 root = Path(sys.argv[1])
+bls = (root / 'usr/lib/bootupd/grub2-static/configs.d/10_blscfg.cfg').read_text()
+# bootc installs /boot on the root filesystem. Keep GRUB's default for a
+# separate boot partition, where the entries are relative to that partition.
+assert [line.strip() for line in bls.splitlines() if line.strip()] == [
+    'if [ -d /boot/loader/entries ]; then',
+    'blscfg --path /boot/loader/entries',
+    'else', 'blscfg', 'fi',
+], 'GRUB must search the installed bootc layout and support a separate boot volume'
 for name in ['bootupctl', 'skopeo', 'grub2-editenv', 'mkfs.ext4', 'mkfs.fat', 'fsfreeze', 'wipefs', 'nsenter']:
     assert (root / 'usr/bin' / name).is_symlink(), name
 metadata = json.loads((root / 'usr/lib/bootupd/updates/EFI.json').read_text())

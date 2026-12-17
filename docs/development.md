@@ -72,9 +72,11 @@ python3 -m venv .venv
   -r tests/requirements-interop.txt
 .venv/bin/python -m unittest discover -s tests -p 'test_*.py'
 python3 -m unittest discover -s examples/ladyhost/scenario -p 'test_*.py'
-(cd crates/ladyboot/tests && python3 -m unittest test_assembly test_vm_drivers)
+(cd crates/ladyboot/tests && python3 -m unittest test_assembly test_vm_drivers test_native_runtime)
 ```
 
+Ladyboot's native runtime suite needs a C compiler, `readelf`, Bubblewrap with
+working namespaces and `systemd-analyze` for the unit check.
 The Ladyhost scenario suite skips its native Jujutsu case unless `JJPR_TEST_JJ`
 selects a prepared executable. Other Ladyboot test drivers require explicit
 native inputs; do not run them through unrestricted test discovery.

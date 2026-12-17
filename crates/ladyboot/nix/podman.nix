@@ -23,6 +23,15 @@ in ''
   terminal_input serial console
   terminal_output serial console
   GRUB
+  # bootc 1.6 puts /boot on the root filesystem. GRUB 2.14's default
+  # /loader/entries applies when GRUB selects a separate boot volume.
+  cat > "$out/usr/lib/bootupd/grub2-static/configs.d/10_blscfg.cfg" <<'GRUB'
+  if [ -d /boot/loader/entries ]; then
+      blscfg --path /boot/loader/entries
+  else
+      blscfg
+  fi
+  GRUB
   mkdir -p "$out/usr/libexec" "$out/usr/lib/ladyboot/helpers" "$out/usr/lib/systemd/user-generators"
   mkdir -p "$out/usr/lib/systemd/user" "$out/etc/pam.d" "$out/etc/containers"
   ln -s ${init}/bin/ladyboot-podman-init "$out/usr/libexec/ladyboot-podman-init"
