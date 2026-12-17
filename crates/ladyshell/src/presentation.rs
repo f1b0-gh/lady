@@ -1,6 +1,9 @@
 use crate::error::Result;
 use serde_json::Value;
 use std::io::Write;
+mod plan;
+pub use plan::plan;
+
 fn visible(value: &str) -> String {
     value
         .chars()

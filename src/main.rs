@@ -199,20 +199,22 @@ fn main() {
                 }
             }),
             Command::Lock(args) => lock(args.into()),
-            Command::Plan(args) => ladyshell::app::make_plan(&args.into()).and_then(|plan| {
-                writeln!(
-                    std::io::stdout().lock(),
-                    "{}",
-                    serde_json::to_string_pretty(&plan)?
-                )?;
-                if plan["blocked"] == true {
-                    Err(ladyshell::error::Error::InvalidInput {
-                        message: "Plan blocked; inspect actions and dependency_scan".into(),
-                    })
-                } else {
-                    Ok(())
-                }
-            }),
+            Command::Plan { desired, explain } => ladyshell::app::make_plan(&desired.into())
+                .and_then(|plan| {
+                    let mut out = std::io::stdout().lock();
+                    if explain {
+                        ladyshell::presentation::plan(&plan, &mut out)?;
+                    } else {
+                        writeln!(out, "{}", serde_json::to_string_pretty(&plan)?)?;
+                    }
+                    if plan["blocked"] == true {
+                        Err(ladyshell::error::Error::InvalidInput {
+                            message: "Plan blocked; inspect actions and dependency_scan".into(),
+                        })
+                    } else {
+                        Ok(())
+                    }
+                }),
             Command::Status(args) => ladyshell::app::status(&args.state).and_then(|state| {
                 writeln!(
                     std::io::stdout().lock(),
