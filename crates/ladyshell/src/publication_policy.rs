@@ -35,6 +35,12 @@ pub struct Signing {
 }
 impl Policy {
     pub fn load(path: &Path, project: &Path) -> Result<Self> {
+        Self::read(path, project, true)
+    }
+    pub(crate) fn load_checks(path: &Path, project: &Path) -> Result<Self> {
+        Self::read(path, project, false)
+    }
+    fn read(path: &Path, project: &Path, allow_signing: bool) -> Result<Self> {
         let path = std::fs::canonicalize(path)?;
         ensure!(
             !path.starts_with(project),
@@ -48,9 +54,20 @@ impl Policy {
         );
         policy.digests.insert(path, files::hash(&bytes));
         if let Some(checks) = &policy.checks {
-            crate::publication_checks::CheckPolicy::parse(checks)?;
+            let selected = crate::publication_checks::Selection::parse(checks)?;
+            if let Some(pin) = selected.appliance {
+                let manifest = pin.manifest.canonicalize()?;
+                ensure!(
+                    manifest == pin.manifest
+                        && !manifest.starts_with(project.canonicalize()?)
+                        && files::hash(&files::read_limited(&manifest, 16384)?) == pin.sha256,
+                    "Appliance must match the host pin outside the project"
+                );
+                policy.digests.insert(manifest, pin.sha256);
+            }
         }
         if let Some(signing) = &policy.signing {
+            ensure!(allow_signing, "Check requests cannot use signing authority");
             ensure!(
                 !signing.principal.is_empty()
                     && signing.principal.len() <= 1024

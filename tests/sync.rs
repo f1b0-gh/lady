@@ -241,3 +241,36 @@ fn custom_exclusions_apply_to_worker_and_are_enforced_by_host() -> Result<()> {
     .is_err());
     Ok(())
 }
+
+#[test]
+fn interrupted_live_export_keeps_the_old_base_and_publishes_no_partial_result() -> Result<()> {
+    struct Interrupted(Fixture);
+    impl Transport for Interrupted {
+        fn inventory(&mut self) -> Result<Vec<u8>> {
+            self.0.inventory()
+        }
+        fn file(&mut self, path: &str) -> Result<Vec<u8>> {
+            if self.0.fetches > 0 {
+                return Err(std::io::Error::from(std::io::ErrorKind::Interrupted).into());
+            }
+            self.0.file(path)
+        }
+    }
+    let temp = tempfile::tempdir()?;
+    let base = temp.path().join("base");
+    let remote = temp.path().join("remote");
+    fs::create_dir(&base)?;
+    fs::create_dir(&remote)?;
+    for name in ["a", "b"] {
+        fs::write(remote.join(name), name)?;
+    }
+    let dir = temp.path().join("state");
+    let current = state(&base)?;
+    let mut transport = Interrupted(fixture(&remote));
+    assert!(sync::sync_with(&current, &dir, &mut transport, false).is_err());
+    assert_eq!(transport.0.fetches, 1);
+    assert_eq!(fs::read_dir(dir.join("exports"))?.count(), 0);
+    assert!(!dir.join("state.json").exists());
+    assert_eq!(fs::read_dir(&base)?.count(), 0);
+    Ok(())
+}

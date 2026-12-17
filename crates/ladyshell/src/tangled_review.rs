@@ -1705,7 +1705,7 @@ fn required_check_summary(review: &Value) -> Value {
             .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
     };
     if binding["publication_head"] != review["submitted_head"]
-        || receipt["schema_version"] != 1
+        || !matches!(receipt["schema_version"].as_u64(), Some(1 | 2))
         || !digest(&receipt["snapshot_sha256"])
         || !digest(&receipt["policy_sha256"])
     {
@@ -1959,7 +1959,10 @@ finally:
             "30",
             text(current, "sandbox_name")?,
             "--",
-            "python3",
+            // Never import site customizations or modules from the project.
+            "/bin/python3",
+            "-I",
+            "-S",
             "-c",
             script,
         ]);

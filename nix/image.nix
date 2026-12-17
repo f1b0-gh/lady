@@ -73,6 +73,11 @@ let
     cp ${builtins.path { path = codexHostPath; name = "codex-code-mode-host"; }} $out/bin/codex-code-mode-host
     chmod 755 $out/bin/*
   '';
+  inferenceGuard = pkgs.runCommandCC "ladyshell-inference-guard" {} ''
+    mkdir -p $out/bin
+    $CC -Os -Wall -Wextra -Werror -DCODEX_ELF='"${codex}/bin/codex"' \
+      ${./inference-guard.c} -o $out/bin/inference-guard
+  '';
   runtime = pkgs.runCommand "ladyshell-runtime" {
     nativeBuildInputs = [ pkgs.autoPatchelfHook ];
     buildInputs = [ pkgs.stdenv.cc.cc.lib ];
@@ -86,7 +91,8 @@ let
     name = "ladyshell-dev-root";
     paths = requested ++ [ pkgs.bashInteractive pkgs.coreutils pkgs.findutils
       pkgs.gnugrep pkgs.gnused pkgs.gawk pkgs.diffutils networkTools.git networkTools.curl
-      pkgs.gnutar pkgs.gzip python pkgs.cacert codex runtime ];
+      pkgs.gnutar pkgs.gzip python pkgs.cacert codex runtime ]
+      ++ pkgs.lib.optional ((cfg.sandbox.mode or "") == "inference-only") inferenceGuard;
     pathsToLink = [ "/bin" "/etc" ];
   };
   audit = builtins.path { path = auditPath; name = "ladyshell-audit-skills"; };

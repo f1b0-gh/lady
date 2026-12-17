@@ -10,6 +10,8 @@ pub struct EnvironmentLock {
     pub platform: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ladybom_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<serde_json::Value>,
     pub configuration: Evaluated,
     pub artifacts_sha256: BTreeMap<String, String>,
     pub recipes_sha256: BTreeMap<String, String>,
@@ -83,6 +85,15 @@ pub fn create(
             )?),
         );
     }
+    if configuration.config.sandbox.mode == crate::config::SandboxMode::InferenceOnly {
+        recipes_sha256.insert(
+            "inference-guard.c".into(),
+            files::hash(&files::read_limited(
+                &resources.join("nix/inference-guard.c"),
+                1024 * 1024,
+            )?),
+        );
+    }
     let audit = crate::sources::snapshot(
         resources,
         &crate::config::Sources {
@@ -116,6 +127,9 @@ pub fn create(
         schema_version: 1,
         platform: "x86_64-linux".into(),
         ladybom_sha256: None,
+        network: Some(crate::policy::network_contract(
+            &configuration.config.sandbox,
+        )?),
         configuration,
         artifacts_sha256,
         recipes_sha256,
@@ -154,6 +168,7 @@ pub fn create_broker(
         schema_version: 1,
         platform: "x86_64-linux".into(),
         ladybom_sha256: None,
+        network: None,
         configuration,
         artifacts_sha256,
         recipes_sha256,

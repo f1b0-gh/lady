@@ -1,0 +1,53 @@
+{
+  "cli_version": "0.1.10",
+  "driver": "docker",
+  "driver_version": "0.1.10",
+  "gateway_version": "0.1.10",
+  "image_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "interval_end_ms": 2000,
+  "interval_start_ms": 1000,
+  "observations": [
+    {
+      "bytes": 32,
+      "canary_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "credential_used": false,
+      "destination": "inference",
+      "effective_policy_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "enforcement": "receiver",
+      "executable": "agent",
+      "expected": "allow",
+      "gaps": [],
+      "generation": "sample-1",
+      "mission": "fixture",
+      "observed": "allow",
+      "operation": "post-inference",
+      "probe": "approved",
+      "receiver_count": 1,
+      "requested_policy_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "sandbox_id": "example-fixture"
+    },
+    {
+      "bytes": 0,
+      "canary_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "credential_used": false,
+      "destination": "inference",
+      "effective_policy_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "enforcement": "unknown",
+      "executable": "agent",
+      "expected": "deny",
+      "gaps": [
+        "decision-log-missing"
+      ],
+      "generation": "sample-1",
+      "mission": "fixture",
+      "observed": "unknown",
+      "operation": "get-inference",
+      "probe": "forbidden-method",
+      "receiver_count": 0,
+      "requested_policy_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "sandbox_id": "example-fixture"
+    }
+  ],
+  "schema_version": 1,
+  "source_revision": "2222222222222222222222222222222222222222"
+}

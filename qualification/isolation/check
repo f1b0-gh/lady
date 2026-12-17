@@ -1,0 +1,77 @@
+#!/bin/busybox sh
+# One request per generation. Only the harness sends the trusted assembly.
+set -eu
+umask 077
+source=project/export.s
+if test -x /bin/compile; then
+    source=project/export.c
+    /bin/probe
+fi
+
+inventory() {
+    test "$(busybox find project -mindepth 1)" = "$source"
+    test -f "$source"
+    test ! -L "$source"
+    test ! -x "$source"
+    sum=$(busybox sha256sum "$source")
+    test "${sum%% *}" = "$operation"
+    echo "SOURCE $operation"
+}
+
+wait_for() {
+    while read -r command; do
+        if test "$command" = "$1"; then
+            return
+        fi
+        test "$command" = inventory
+        inventory
+    done
+    exit 1
+}
+
+read -r generation capability
+test "${#generation}" -eq 32
+test "${#capability}" -eq 64
+echo LOCKED
+while read -r claim token; do
+    if test "$claim" = "$generation" && test "$token" = "$capability"; then
+        break
+    fi
+    echo REFUSED
+done
+test "$claim" = "$generation" && test "$token" = "$capability"
+unset claim token capability
+echo INPUT
+read -r operation payload
+test "${#operation}" -eq 64
+test "${#payload}" -le 8192
+printf '%s' "$payload" | busybox base64 -d > "$source"
+inventory
+wait_for check
+if test -f receipt; then
+    read -r previous binary result < receipt
+    test "$previous" = "$operation"
+    echo "HIT $previous $binary $result"
+else
+    if test -x /bin/compile; then
+        /bin/compile
+    else
+        as -o check.o "$source"
+        ld -o check check.o
+    fi
+    sum=$(busybox sha256sum check)
+    binary=${sum%% *}
+    result=0
+    ./check || result=$?
+    echo "BUILT $operation $binary $result"
+    read -r command
+    test "$command" = persist
+    set -C
+    echo "$operation $binary $result" > receipt
+    busybox sync -f .
+    echo STORED
+fi
+read -r command
+test "$command" = reply
+echo "ACK $operation $binary $result"
+wait_for end

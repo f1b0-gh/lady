@@ -4,7 +4,7 @@ use crate::{
     error::{ensure, Result},
     files,
     openshell::{Backend, SANDBOX_ENV},
-    process,
+    process, publication_checks,
     state::{self, SessionLock, StateLock},
     sync,
 };
@@ -75,6 +75,43 @@ pub fn run(directory: &Path, plan: &ValidationPlan) -> Result<ValidationReceipt>
     };
     verify()?;
     let mut receipt=ValidationReceipt{schema_version:1,plan_sha256:files::hash(&serde_json::to_vec(plan)?),source_sha256:files::hash(&serde_json::to_vec(&plan.expected)?),sandbox_id:state::text(&current,"sandbox_id")?.into(),policy_hash:state::text(&current,"policy_hash")?.into(),desired_hash:state::text(&current,"desired_hash")?.into(),passed:false,checks:Vec::new(),limitations:vec!["Result is limited to declared commands/configurations; no guarantee for untested targets, features or uses".into(),"Receipt is bound to the observed sources and sandbox; not an independent signature or proof of absence of use".into()]};
+    if crate::config::sandbox_mode(config)? == crate::config::SandboxMode::InferenceOnly {
+        let policy = serde_json::json!({"commands":checks,"timeout":300});
+        let limits = publication_checks::Limits {
+            deadline: Instant::now() + Duration::from_secs(600),
+            output_bytes: 512 * 1024,
+        };
+        let verified = publication_checks::with_live_export(&lock, &current, |export| {
+            let (inventory, _) = publication_checks::verified_inventory(export)?;
+            verify_inventory(plan, &inventory)?;
+            let result = publication_checks::verify_native(
+                &current,
+                &lock.directory,
+                export,
+                &policy,
+                Some(limits),
+            )?;
+            publication_checks::revalidate(export, &policy)?;
+            verify()?;
+            Ok(result)
+        })
+        .map_err(|source| crate::error::Error::OfflineVerification {
+            source: Box::new(source),
+        })?;
+        receipt.sandbox_id = state::text(&verified["verifier"], "sandbox_id")?.into();
+        receipt.policy_hash = state::text(&verified["verifier"], "policy_hash")?.into();
+        receipt.checks = checks
+            .into_iter()
+            .map(|command| CheckResult {
+                command,
+                exit_code: 0,
+                stdout_sha256: None,
+                diagnostic: None,
+            })
+            .collect();
+        receipt.passed = true;
+        return Ok(receipt);
+    }
     drop(lock);
     let started = Instant::now();
     for args in checks {

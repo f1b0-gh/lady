@@ -2,6 +2,11 @@
 use std::{ffi::OsString, io, path::PathBuf, process::ExitStatus, time::Duration};
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("Offline verification did not complete successfully. Inspect the host state.")]
+    OfflineVerification {
+        #[source]
+        source: Box<Error>,
+    },
     #[error("SQLite catalog error: {0}")]
     Sqlite(#[from] rusqlite::Error),
     #[error("Audit document rejected: {0}")]
@@ -95,7 +100,9 @@ impl Error {
             | Self::ProcessOutputLimit { .. }
             | Self::MissingPipe { .. }
             | Self::Utf8(_) => 1,
-            Self::Context { source, .. } => source.exit_code(),
+            Self::Context { source, .. } | Self::OfflineVerification { source } => {
+                source.exit_code()
+            }
             Self::Nickel { source } => match source.as_ref() {
                 Self::ProcessExit { .. } => 2,
                 _ => source.exit_code(),

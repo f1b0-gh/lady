@@ -1,5 +1,10 @@
 let Tool = { version | String, phase | String | default = "runtime" } in
 let Mission = {
+  network | optional | String,
+  inference | optional | {
+    files | { _ : { sha256 | String, executable | Bool } },
+    check_requests | Number,
+  },
   tools | Array String,
   include | Array String,
   depends_on | Array String,

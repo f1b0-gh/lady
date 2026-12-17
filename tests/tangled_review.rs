@@ -1253,6 +1253,22 @@ fn fixture_git(project: &std::path::Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?.trim().into())
 }
 
+fn check_fixture(export: &std::path::Path, policy: &Value) -> Result<Value> {
+    let effective = ladyshell::policy::offline_policy();
+    let mut result = json!({
+        "schema_version":2, "passed":true, "cleanup_confirmed":true,
+        "commands":[["true"]],
+        "results":[{"command":["true"],"exit_code":0,"output_sha256":"0".repeat(64)}],
+        "snapshot_sha256":ladyshell::publication_checks::export_digest(export)?,
+        "policy_sha256":ladyshell::files::hash(&serde_json::to_vec(policy)?),
+        "effective_policy_sha256":ladyshell::plan::digest(&effective)?,
+        "verifier":{"sandbox_id":"verifier","sandbox_name":"verifier","sandbox_mode":"offline",
+          "effective_policy":effective,"provider_discovery":{"providers":[],"next_page_token":""},
+          "image_id":"image","policy_hash":"hash","owner":"fixture","runtime_generation":"boot"}
+    });
+    result["verifier_sha256"] = json!(ladyshell::plan::digest(&result["verifier"])?);
+    Ok(result)
+}
 struct MergeFixture {
     review: Fixture,
     policy: std::path::PathBuf,
@@ -1358,9 +1374,7 @@ impl MergeFixture {
         // Protocol fixture receipt, not a claim of native verifier execution.
         fs::write(
             export.join("checks.json"),
-            serde_json::to_vec(
-                &json!({"schema_version":1,"passed":true,"snapshot_sha256":ladyshell::publication_checks::export_digest(&export)?,"policy_sha256":ladyshell::files::hash(&serde_json::to_vec(&checks)?)}),
-            )?,
+            serde_json::to_vec(&check_fixture(&export, &serde_json::to_value(&checks)?)?)?,
         )?;
         let policy = root.join("policy.json");
         fs::write(

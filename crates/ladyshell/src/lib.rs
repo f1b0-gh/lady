@@ -16,6 +16,7 @@ pub mod instances;
 pub mod interactive;
 pub mod json;
 pub mod merge;
+pub mod network;
 pub mod nickel;
 pub mod openshell;
 pub mod plan;

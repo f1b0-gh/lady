@@ -55,7 +55,8 @@ pub fn plan(desired: &Value, state: Option<&Value>, observed: &Value) -> Result<
         Some(v) => serde_json::from_value(v.clone())?,
         None => Permissions::default(),
     };
-    let permissions = policy::review(&requests);
+    let config = &desired["evaluated"]["config"];
+    let permissions = policy::review_for_mode(&requests, crate::config::sandbox_mode(config)?);
     if permissions.iter().any(|r| r["authorized"] != true) {
         actions.push("permission_denied");
     }
@@ -85,9 +86,42 @@ pub fn plan(desired: &Value, state: Option<&Value>, observed: &Value) -> Result<
         })
         .map(|(key, _)| key.clone())
         .collect();
-    Ok(
-        json!({"schema_version":2,"desired":desired,"permissions":permissions,"dependency_scan":scan,"desired_hash":desired_hash,"state_hash":digest(&state)?,"observed":observed,"actions":actions,"blocked":blocked,"changed_inputs":changed,"preconditions_hash":digest(&json!({"state":state,"observed":observed}))?}),
-    )
+    let mut result = json!({"schema_version":2,"desired":desired,"permissions":permissions,"dependency_scan":scan,"desired_hash":desired_hash,"state_hash":digest(&state)?,"observed":observed,"actions":actions,"blocked":blocked,"changed_inputs":changed,"preconditions_hash":digest(&json!({"state":state,"observed":observed}))?});
+    if config["image"]["profile"] == "openshell-native"
+        || desired["environment_lock"].get("network").is_some()
+    {
+        result["network"] = network_changes(desired, state)?;
+        if crate::config::sandbox_mode(config)? == crate::config::SandboxMode::InferenceOnly {
+            let review = policy::locked_inference(desired)?;
+            result["inference"] = json!({
+                "offline_files":review.files.keys().collect::<Vec<_>>(),
+                "online_files":[] ,
+                "check_requests":review.check_requests,
+                "import_previous_edits":false
+            });
+        }
+    }
+    Ok(result)
+}
+
+fn network_changes(desired: &Value, state: Option<&Value>) -> Result<Value> {
+    let requested = policy::locked_network(desired)?;
+    // Historical plans may have no route evidence. They cannot establish
+    // that any requested permission has already been reviewed.
+    let previous = state.and_then(|s| policy::locked_network(&s["desired_inputs"]).ok());
+    let before = previous
+        .as_ref()
+        .and_then(|v| v["operations"].as_array())
+        .map_or(&[][..], Vec::as_slice);
+    let after = requested["operations"]
+        .as_array()
+        .ok_or_else(|| invalid("Missing requested network operations".into()))?;
+    let added: Vec<_> = after.iter().filter(|v| !before.contains(v)).collect();
+    let removed: Vec<_> = before.iter().filter(|v| !after.contains(v)).collect();
+    Ok(json!({
+        "requested":requested,"previous":previous,"previous_known":previous.is_some() || state.is_none(),
+        "added":added,"removed":removed,
+    }))
 }
 pub fn verify(
     saved: &Value,

@@ -73,6 +73,26 @@ fn report(changes: &[Change], conflicts: &[String], export: &Path, applied: bool
     let changes:Vec<_>=changes.iter().map(|c|json!({"path":c.path,"action":if c.before.is_none(){"add"}else if c.after.is_none(){"delete"}else{"modify"}})).collect();
     json!({"export":export,"changes":changes,"conflicts":conflicts,"applied":applied})
 }
+fn protect_inputs<'a>(state: &Value, paths: impl Iterator<Item = &'a String>) -> Result<()> {
+    if crate::run::inference_only(state) {
+        let pins = crate::policy::inference_workspace(state)?.files;
+        for path in paths {
+            let below_pin = Path::new(path)
+                .ancestors()
+                .any(|ancestor| ancestor.to_str().is_some_and(|p| pins.contains_key(p)));
+            let prefix = format!("{path}/");
+            let above_pin = pins
+                .range(prefix.clone()..)
+                .next()
+                .is_some_and(|(key, _)| key.starts_with(&prefix));
+            ensure!(
+                !below_pin && !above_pin,
+                "Checkout conflicts with private check inputs"
+            );
+        }
+    }
+    Ok(())
+}
 /// Caller holds the state lock for the complete operation.
 pub fn run(state: &Value, directory: &Path, apply: bool) -> Result<Value> {
     crate::continuous::host::execution_directory(directory)?;
@@ -135,6 +155,8 @@ pub fn run(state: &Value, directory: &Path, apply: bool) -> Result<Value> {
         records(&export.join("project"), &exclude)? == remote,
         "Export was altered"
     );
+    // A matching host file must never become part of the next online checkout base.
+    protect_inputs(state, base.keys().chain(remote.keys()))?;
     let local = records(&project, &exclude)?;
     let keys: BTreeSet<_> = base
         .keys()
@@ -239,6 +261,13 @@ pub fn run(state: &Value, directory: &Path, apply: bool) -> Result<Value> {
     finish(state, directory, journal)
 }
 fn finish(state: &Value, directory: &Path, journal: Journal) -> Result<Value> {
+    protect_inputs(
+        state,
+        journal
+            .remote
+            .keys()
+            .chain(journal.changes.iter().map(|change| &change.path)),
+    )?;
     // Validate every precondition before the first write, including on restart.
     for c in &journal.changes {
         snapshot::validate_path(&c.path)?;

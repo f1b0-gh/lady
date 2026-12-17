@@ -1,0 +1,73 @@
+{
+  "filesystem_policy": {
+    "include_workdir": false,
+    "read_only": [
+      "/nix/store",
+      "/usr",
+      "/bin",
+      "/etc",
+      "/proc",
+      "/dev/urandom",
+      "/lib",
+      "/var/log"
+    ],
+    "read_write": [
+      "/tmp",
+      "/dev/null",
+      "/sandbox/.codex",
+      "/sandbox/workspace"
+    ]
+  },
+  "landlock": {
+    "compatibility": "hard_requirement"
+  },
+  "network_policies": {
+    "_provider_le_p_199f85bf286c": {
+      "name": "_provider_le_p_199f85bf286c"
+    },
+    "openai_codex": {
+      "binaries": [
+        {
+          "path": "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ladyshell-codex/bin/codex"
+        }
+      ],
+      "endpoints": [
+        {
+          "credential_binding": {
+            "provider": "le-p-199f85bf286c"
+          },
+          "enforcement": "enforce",
+          "host": "host.openshell.internal",
+          "port": 45557,
+          "protocol": "rest",
+          "rules": [
+            {
+              "allow": {
+                "method": "GET",
+                "path": "/backend-api/codex/models"
+              }
+            },
+            {
+              "allow": {
+                "method": "POST",
+                "path": "/backend-api/codex/responses"
+              }
+            },
+            {
+              "allow": {
+                "method": "GET",
+                "path": "/backend-api/wham/accounts/check"
+              }
+            }
+          ]
+        }
+      ],
+      "name": "openai_codex"
+    }
+  },
+  "process": {
+    "run_as_group": "sandbox",
+    "run_as_user": "sandbox"
+  },
+  "version": 1
+}

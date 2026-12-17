@@ -39,10 +39,55 @@ fn runtime() -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mission {
+    #[serde(default, skip_serializing_if = "MissionNetwork::is_default")]
+    pub network: MissionNetwork,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inference: Option<Inference>,
     pub tools: Vec<String>,
     pub include: Vec<String>,
     pub depends_on: Vec<String>,
     pub checks: Vec<Vec<String>>,
+}
+/// Exact host input reserved for offline verification, plus the total number of
+/// broker requests allowed for a newly provisioned sandbox.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Inference {
+    pub files: crate::sources::Snapshot,
+    pub check_requests: u8,
+}
+
+impl Inference {
+    pub(crate) fn validate(&self, sources: &Sources) -> Result<()> {
+        ensure!(
+            self.check_requests <= 32,
+            "Maximum 32 offline check requests"
+        );
+        ensure!(self.files.len() <= 5000, "Maximum 5000 inference files");
+        for (path, record) in &self.files {
+            relative_path(path)?;
+            ensure!(
+                !crate::sources::excluded(path, sources)
+                    && crate::continuous::model::digest(&record.sha256),
+                "Excluded inference file or invalid SHA-256: {path}"
+            );
+        }
+        Ok(())
+    }
+}
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum MissionNetwork {
+    #[default]
+    #[serde(skip)]
+    SandboxDefault,
+    Offline,
+    InferenceOnly,
+}
+impl MissionNetwork {
+    fn is_default(&self) -> bool {
+        *self == Self::SandboxDefault
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -61,10 +106,16 @@ pub enum SandboxMode {
     #[default]
     Provider,
     Offline,
+    #[serde(rename = "inference-only")]
+    InferenceOnly,
 }
 impl SandboxMode {
     fn is_provider(&self) -> bool {
         *self == Self::Provider
+    }
+
+    fn permits(self, selected: Self) -> bool {
+        self == Self::Provider || selected == Self::Offline || selected == self
     }
 }
 /// Read the explicit mode without treating unknown or malformed values as offline.
@@ -137,6 +188,11 @@ pub struct Filesystem {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResolvedConfig {
+    /// Absent in older locks whose inference images contained the pinned files.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub offline_check_inputs: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inference: Option<Inference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<crate::storage::Profile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -208,7 +264,11 @@ impl Config {
             );
         } else {
             ensure!(
-                self.sandbox.provider.is_some(),
+                self.sandbox.provider.is_some()
+                    || self
+                        .missions
+                        .values()
+                        .all(|m| m.network == MissionNetwork::Offline),
                 "Native profile requires a provider"
             );
         }
@@ -253,8 +313,21 @@ impl Config {
         ensure!(self.missions.len() <= 1024, "Maximum 1024 missions");
         for (name, mission) in &self.missions {
             ensure!(
-                self.image != Image::broker() || mission.checks.is_empty(),
-                "Fixed broker profile does not execute native mission checks"
+                mission.inference.is_some() == (self.mode(mission) == SandboxMode::InferenceOnly),
+                "Only inference-only missions require an explicit inference.files map and inference.check_requests limit: {name}"
+            );
+            if let Some(inference) = &mission.inference {
+                inference.validate(&self.sources)?;
+            }
+            ensure!(
+                self.image != Image::broker()
+                    || (mission.checks.is_empty() && mission.network.is_default()),
+                "Fixed broker profile does not support native checks or network selection"
+            );
+            ensure!(
+                self.sandbox.mode != SandboxMode::Offline
+                    || mission.network != MissionNetwork::InferenceOnly,
+                "An offline sandbox cannot grant inference"
             );
             identifier(name)?;
             for path in &mission.include {
@@ -264,9 +337,13 @@ impl Config {
                 ensure!(self.tools.contains_key(tool), "Unknown tool: {tool}");
             }
             for parent in &mission.depends_on {
+                let inherited = self
+                    .missions
+                    .get(parent)
+                    .ok_or_else(|| invalid(format!("Unknown mission: {parent}")))?;
                 ensure!(
-                    self.missions.contains_key(parent),
-                    "Unknown mission: {parent}"
+                    self.mode(inherited).permits(self.mode(mission)),
+                    "Mission {name} would widen network access for inherited checks from {parent}"
                 );
             }
             for command in &mission.checks {
@@ -317,6 +394,13 @@ impl Config {
         }
         Ok(())
     }
+    fn mode(&self, mission: &Mission) -> SandboxMode {
+        match mission.network {
+            MissionNetwork::SandboxDefault => self.sandbox.mode,
+            MissionNetwork::Offline => SandboxMode::Offline,
+            MissionNetwork::InferenceOnly => SandboxMode::InferenceOnly,
+        }
+    }
     fn visit(
         &self,
         name: &str,
@@ -350,6 +434,19 @@ impl Config {
         self.validate()?;
         let mut order = Vec::new();
         self.visit(mission, &mut order, &mut BTreeSet::new())?;
+        let selected = self
+            .missions
+            .get(mission)
+            .ok_or_else(|| invalid(format!("Unknown mission: {mission}")))?;
+        let mut sandbox = self.sandbox.clone();
+        sandbox.mode = self.mode(selected);
+        if sandbox.mode == SandboxMode::Offline {
+            ensure!(
+                self.permissions.network.is_empty() && self.audit.is_none(),
+                "Offline missions forbid network requests and agent audits"
+            );
+            sandbox.provider = None;
+        }
         let mut tools = BTreeMap::new();
         let mut include: BTreeSet<_> = self.sources.include.iter().cloned().collect();
         let mut checks = Vec::new();
@@ -370,7 +467,25 @@ impl Config {
             include.extend(m.include.iter().cloned());
             checks.extend(m.checks.iter().cloned());
         }
+        if let Some(inference) = &selected.inference {
+            ensure!(
+                self.dependencies.is_none(),
+                "Inference images cannot prepare dependencies from private sources"
+            );
+            // Inheritance may widen the project scope but never the private check inputs.
+            for path in inference.files.keys() {
+                ensure!(
+                    std::path::Path::new(path)
+                        .ancestors()
+                        .any(|ancestor| { ancestor.to_str().is_some_and(|s| include.contains(s)) }),
+                    "Inference file outside selected project sources: {path}"
+                );
+            }
+            include = inference.files.keys().cloned().collect();
+        }
         Ok(ResolvedConfig {
+            offline_check_inputs: selected.inference.is_some(),
+            inference: selected.inference.clone(),
             storage: self.storage.clone(),
             dependencies: self.dependencies.clone(),
             audit: self.audit.clone(),
@@ -383,7 +498,7 @@ impl Config {
             },
             tools,
             checks,
-            sandbox: self.sandbox.clone(),
+            sandbox,
             resolved_missions: order,
             permissions: self.permissions.clone(),
             image: self.image.clone(),
@@ -392,6 +507,25 @@ impl Config {
     }
 }
 impl ResolvedConfig {
+    pub fn verify_inference_sources(&self, actual: &crate::sources::Snapshot) -> Result<()> {
+        match (&self.inference, self.sandbox.mode) {
+            (Some(inference), SandboxMode::InferenceOnly) => {
+                ensure!(
+                    self.offline_check_inputs && self.dependencies.is_none(),
+                    "Inference requires an empty online project. Run lock, plan and apply"
+                );
+                inference.validate(&self.sources)?;
+                ensure!(
+                    self.sources.include.iter().eq(inference.files.keys())
+                        && *actual == inference.files,
+                    "Inference source paths, SHA-256 or executable bits differ from the approved files"
+                );
+            }
+            (None, SandboxMode::Offline | SandboxMode::Provider) if !self.offline_check_inputs => {}
+            _ => bail!("Inference source review required: reconcile with lock, plan and apply"),
+        }
+        Ok(())
+    }
     pub(crate) fn validate_broker(&self) -> Result<()> {
         ensure!(
             self.image == Image::broker() && self.schema_version == 1,

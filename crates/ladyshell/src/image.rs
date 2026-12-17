@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use std::{
     fs::{self, File},
     io::Read,
+    os::unix::fs::PermissionsExt,
     path::Path,
     process::Command,
     time::Duration,
@@ -43,32 +44,56 @@ pub fn load_archive(archive: &str, image_id: &str) -> Result<()> {
     );
     Ok(())
 }
-pub fn build(desired: &Value, directory: &Path, migration: Option<&Value>) -> Result<Value> {
-    let selected: ResolvedConfig = serde_json::from_value(desired["evaluated"]["config"].clone())?;
-    if selected.image == crate::config::Image::broker() {
-        return broker::build(desired, directory, migration);
-    }
+fn stage_project(desired: &Value, config: &ResolvedConfig, source: &Path) -> Result<Snapshot> {
     ensure!(
-        selected.image == crate::config::Image::default(),
-        "Unsupported image profile"
+        config.inference.is_some()
+            == (config.sandbox.mode == crate::config::SandboxMode::InferenceOnly),
+        "Source mode differs from the inference review"
     );
-    let out = tempfile::Builder::new()
-        .prefix("build-")
-        .tempdir_in(directory)?
-        .keep();
-    let mut source = out.join("project");
-    fs::create_dir(&source)?;
-    let config: ResolvedConfig = serde_json::from_value(desired["evaluated"]["config"].clone())?;
+    // Never materialize host check inputs in an image build directory or the Nix store.
     let actual = sources::snapshot(
         Path::new(text(desired, "project")?),
         &config.sources,
-        Some(&source),
+        config.inference.is_none().then_some(source),
     )?;
+    config.verify_inference_sources(&actual)?;
     ensure!(
         serde_json::to_value(&actual)? == desired["sources"],
         "Sources changed since plan"
     );
+    if config.inference.is_some() {
+        ensure!(
+            fs::read_dir(source)?.next().is_none(),
+            "Inference staging directory is not empty"
+        );
+        return Ok(Snapshot::new());
+    }
+    Ok(actual)
+}
+
+pub fn build(desired: &Value, directory: &Path, migration: Option<&Value>) -> Result<Value> {
+    let config: ResolvedConfig = serde_json::from_value(desired["evaluated"]["config"].clone())?;
+    if config.image == crate::config::Image::broker() {
+        return broker::build(desired, directory, migration);
+    }
+    ensure!(
+        config.image == crate::config::Image::default(),
+        "Unsupported image profile"
+    );
+    policy::locked_network(desired)?;
+    let staging = tempfile::Builder::new()
+        .prefix("build-")
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in(directory)?;
+    let mut source = staging.path().join("project");
+    fs::create_dir(&source)?;
+    let actual = stage_project(desired, &config, &source)?;
+    let out = staging.keep();
     if let Some(migration) = migration {
+        ensure!(
+            config.inference.is_none(),
+            "Cannot merge a previous workspace into a pinned inference image"
+        );
         let base: Snapshot = serde_json::from_value(migration["base"].clone())?;
         let remote: Snapshot = serde_json::from_value(migration["remote"].clone())?;
         let chosen = crate::merge::merge_files(&base, &actual, &remote)?;
@@ -271,17 +296,35 @@ pub fn build(desired: &Value, directory: &Path, migration: Option<&Value>) -> Re
         ],
         30,
     )?;
+    if config.sandbox.mode == crate::config::SandboxMode::InferenceOnly {
+        let version = run(
+            &[
+                "docker",
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                &image_id,
+                "/bin/inference-guard",
+                &binary,
+                "--version",
+            ],
+            30,
+        )?;
+        ensure!(
+            version.starts_with("codex-cli "),
+            "Guarded Codex startup failed"
+        );
+    }
     let policy_path = out.join("policy.yaml");
-    let offline = selected.sandbox.mode == crate::config::SandboxMode::Offline;
-    let policy = if offline {
-        policy::offline_policy()
-    } else {
-        policy::native_policy(&binary)?
-    };
+    let policy = policy::requested(&desired["evaluated"]["config"], &binary)?;
     environment_lock::atomic_json(&policy_path, &policy)?;
     let mut result = json!({"image_id":image_id,"archive":archive,"policy_path":policy_path,"build_dir":out,"project_snapshot":source,"host_sources":actual,"codex_binary":binary,"dependencies":dependencies});
-    if offline {
-        result["sandbox_mode"] = json!("offline");
+    if config.sandbox.mode != crate::config::SandboxMode::Provider {
+        result["sandbox_mode"] = json!(config.sandbox.mode);
+    }
+    if config.sandbox.mode == crate::config::SandboxMode::InferenceOnly {
+        result["inference_provider"] = json!(config.sandbox.provider);
     }
     Ok(result)
 }
@@ -308,7 +351,6 @@ pub fn tool_version_matches(tool: &str, output: &str, expected: &str) -> bool {
     }
 }
 pub fn write_source(root: &Path, name: &str, data: &[u8], executable: bool) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     relative_path(name)?;
     let target = root.join(name);
     let parent = target
@@ -330,4 +372,37 @@ pub fn write_source(root: &Path, name: &str, data: &[u8], executable: bool) -> R
 }
 fn invalid(message: String) -> Error {
     Error::InvalidInput { message }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn inference_checks_pins_without_staging_them_for_nix() -> Result<()> {
+        let host = tempfile::tempdir()?;
+        let source = tempfile::tempdir()?;
+        let data = b"private fixture";
+        fs::write(host.path().join("input"), data)?;
+        let pins = json!({"input":{"sha256":files::hash(data),"executable":false}});
+        let config = Config::from_value(json!({
+            "schema_version":1,"name":"project","sources":{"include":["input"],"exclude":[]},
+            "tools":{},"missions":{"test":{"network":"inference-only",
+                "inference":{"files":pins,"check_requests":0},
+                "tools":[],"include":[],"depends_on":[],"checks":[]}},
+            "sandbox":{"gateway":"local","workspace":"default","provider":"fixture"}
+        }))?
+        .resolve("test")?;
+        let desired = json!({"project":host.path(),"sources":pins});
+        assert!(stage_project(&desired, &config, source.path())?.is_empty());
+        assert!(source.path().read_dir()?.next().is_none());
+        let mut legacy = config.clone();
+        legacy.offline_check_inputs = false;
+        assert!(stage_project(&desired, &legacy, source.path()).is_err());
+        fs::write(host.path().join("input"), b"changed")?;
+        assert!(stage_project(&desired, &config, source.path()).is_err());
+        assert!(source.path().read_dir()?.next().is_none());
+        Ok(())
+    }
 }
