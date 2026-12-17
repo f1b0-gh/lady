@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
+import tarfile
 
 from network_vm import owned_directory, prepare, read_log, safe_qemu_path, wait_for
 
@@ -13,9 +15,18 @@ def records(serial):
     statuses = {}
     observations = []
     name, buffer = None, []
-    for line in serial.splitlines():
-        line = re.sub(r'^\[\s*\d+\.\d+\]\s+\S+\[\d+\]:\s?', '', line)
+    # Kernel remount messages can appear between the service's JSON markers.
+    # Only use records from the guest script or bootc on the shared console.
+    journal = re.compile(r'^(?:localhost login: )?\[\s*\d+\.\d+\]\s+'
+                         r'(?:lifecycle_guest\.sh|sh|bootc)\[\d+\]:\s?(.*)$')
+    for raw in serial.splitlines():
+        match = journal.match(raw)
+        if not match:
+            continue
+        line = match.group(1)
         if line.startswith('LADYBOOT_STATUS_BEGIN '):
+            if name is not None or line.split()[-1] in statuses:
+                raise ValueError('nested or duplicate status record')
             name, buffer = line.split()[-1], []
         elif line == 'LADYBOOT_STATUS_END':
             assert name is not None
@@ -29,9 +40,11 @@ def records(serial):
     return statuses, observations
 
 
-def boot(qemu, firmware, variables, target, directory, installer=None, rootfs=None):
+def boot(qemu, firmware, variables, target, directory, installer=None, rootfs=None, *,
+         interrupt=False, accel='tcg'):
     directory.mkdir(mode=0o700, exist_ok=False)
-    command = [qemu, '-machine', 'q35,accel=tcg', '-cpu', 'max', '-smp', '2', '-m', '2048',
+    cpu = {'tcg': 'max', 'kvm': 'host'}[accel]
+    command = [qemu, '-machine', f'q35,accel={accel}', '-cpu', cpu, '-smp', '2', '-m', '2048',
                '-nographic', '-no-reboot', '-monitor', 'none', '-nic', 'none',
                '-drive', f'if=pflash,format=raw,readonly=on,file={firmware / "OVMF_CODE.fd"}',
                '-drive', f'if=pflash,format=raw,file={variables}',
@@ -42,17 +55,27 @@ def boot(qemu, firmware, variables, target, directory, installer=None, rootfs=No
     if installer:
         kernels = list((rootfs / 'usr/lib/modules').glob('*/vmlinuz'))
         assert len(kernels) == 1
+        # The offline installer needs local storage only. Boot its service
+        # directly so multi-user networking cannot delay disk qualification.
         command.extend(['-drive', f'file={installer},format=raw,if=none,id=installerdisk',
                         '-device', 'scsi-hd,drive=installerdisk,bus=scsi0.0,scsi-id=0',
                         '-kernel', str(kernels[0]), '-initrd', str(kernels[0].parent / 'initramfs.img'),
-                        '-append', 'root=LABEL=network-test console=ttyS0 panic=1'])
+                        '-append', 'root=LABEL=network-test console=ttyS0 panic=1 '
+                                   'systemd.unit=ladyboot-lifecycle-install.service'])
     else:
         assert '-kernel' not in command and '-initrd' not in command
     (directory / 'command.json').write_text(json.dumps(command, indent=2) + '\n')
     with (directory / 'serial.log').open('x') as log:
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
     try:
-        wait_for(process, directory / 'serial.log', 1200)
+        if interrupt:
+            wait_for(process, directory / 'serial.log', 1200, 'LADYBOOT_RESET_READY')
+            # Only the disposable QEMU process is stopped. An orderly guest
+            # shutdown here would finalize the deployment we want to interrupt.
+            process.kill()
+            process.wait(timeout=10)
+        else:
+            wait_for(process, directory / 'serial.log', 1200)
     finally:
         if process.poll() is None:
             process.terminate()
@@ -62,18 +85,53 @@ def boot(qemu, firmware, variables, target, directory, installer=None, rootfs=No
                 process.kill()
                 process.wait()
         (directory / 'qemu-result.json').write_text(json.dumps({'returncode': process.returncode}) + '\n')
-    assert process.returncode == 0, process.returncode
+    if process.returncode != (-signal.SIGKILL if interrupt else 0):
+        raise RuntimeError(f'unexpected QEMU exit {process.returncode} in {directory.name}')
     return read_log(directory / 'serial.log')
 
 
-def digest(status, slot='booted'):
-    return status['status'][slot]['image']['imageDigest']
+def archive_digest(path):
+    # The Nix conversion check has already verified the descriptor and blobs.
+    with tarfile.open(path, 'r:') as archive:
+        index = archive.getmember('index.json')
+        if not index.isfile() or index.size > 1024**2:
+            raise ValueError('invalid OCI index')
+        descriptor, = json.load(archive.extractfile(index))['manifests']
+        digest = descriptor['digest']
+        if not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+            raise ValueError('invalid OCI digest')
+        return digest
+
+
+def verify_phase(phase, statuses, original, updated):
+    def check(record, slot, expected):
+        entry = statuses[record]['status'][slot]
+        actual = None if entry is None else entry['image']['imageDigest']
+        if actual != expected:
+            raise ValueError(f'{phase} {record} {slot}: expected {expected}, observed {actual}')
+
+    check('booted', 'booted', updated if phase == 'updated' else original)
+    check('booted', 'staged', None)
+    if phase in ('prepare', 'recover'):
+        record = 'rejected-truncated-image' if phase == 'prepare' else 'metadata-only'
+        check(record, 'booted', original)
+        check(record, 'staged', None)
+    elif phase in ('interrupt', 'stage'):
+        check('staged-update', 'booted', original)
+        check('staged-update', 'staged', updated)
+    elif phase == 'updated':
+        check('booted', 'rollback', original)
+        check('rollback-queued', 'booted', updated)
+        check('rollback-queued', 'rollback', original)
+        if statuses['rollback-queued']['status']['rollbackQueued'] is not True:
+            raise ValueError('rollback was not queued')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--installer-rootfs', required=True, type=Path)
     parser.add_argument('--qemu', required=True)
+    parser.add_argument('--accel', choices=['tcg', 'kvm'], default='tcg')
     parser.add_argument('--mkfs', required=True)
     parser.add_argument('--firmware', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
@@ -86,6 +144,11 @@ def main():
     result = {'passed': False, 'installed': False, 'uefi_boots': 0,
               'network_qualified': False, 'stages': {}}
     try:
+        archives = args.installer_rootfs / 'opt/qualification'
+        original, updated = (archive_digest(archives / f'os-v{version}.oci.tar') for version in (1, 2))
+        if original == updated:
+            raise ValueError('lifecycle qualification requires two distinct OS archives')
+        result['expected_digests'] = {'original': original, 'updated': updated}
         installer = prepare(args.installer_rootfs, args.output / 'installer-disk', args.mkfs)
         target = args.output / 'target.raw'
         with target.open('xb') as stream:
@@ -93,13 +156,15 @@ def main():
         variables = args.output / 'OVMF_VARS.fd'
         shutil.copyfile(args.firmware / 'OVMF_VARS.fd', variables)
         serial = boot(args.qemu, args.firmware, variables, target, args.output / 'install',
-                      installer, args.installer_rootfs)
+                      installer, args.installer_rootfs, accel=args.accel)
         assert 'LADYBOOT_INSTALL_OK' in serial, 'installation did not succeed'
         result['installed'] = True
-        machine, original, updated = None, None, None
-        for phase, version in [('prepare', '1'), ('recover', '1'), ('stage', '1'),
+        machine = None
+        boot_ids = set()
+        for phase, version in [('prepare', '1'), ('recover', '1'), ('interrupt', '1'), ('stage', '1'),
                                ('updated', '2'), ('rolled-back', '1'), ('collision', '1')]:
-            serial = boot(args.qemu, args.firmware, variables, target, args.output / phase)
+            serial = boot(args.qemu, args.firmware, variables, target, args.output / phase,
+                          interrupt=phase == 'interrupt', accel=args.accel)
             assert f'LADYBOOT_PHASE_OK {phase}' in serial, f'guest failed phase {phase}'
             statuses, observations = records(serial)
             assert len(observations) == 1
@@ -108,21 +173,11 @@ def main():
             assert re.fullmatch('[0-9a-f]{32}', row['machine']) and row['machine'] != '0' * 32
             if machine is None:
                 machine = row['machine']
-                original = digest(statuses['booted'])
             assert row['machine'] == machine
-            assert digest(statuses['booted']) == (updated if version == '2' else original)
-            if phase == 'prepare':
-                assert statuses['rejected-truncated-image']['status']['staged'] is None
-                assert digest(statuses['rejected-truncated-image']) == original
-            elif phase == 'recover':
-                assert statuses['metadata-only']['status']['staged'] is None
-                assert digest(statuses['metadata-only']) == original
-            elif phase == 'stage':
-                updated = digest(statuses['staged-update'], 'staged')
-                assert updated != original and digest(statuses['staged-update']) == original
-            elif phase == 'updated':
-                assert statuses['rollback-queued']['status']['rollbackQueued'] is True
-                assert digest(statuses['rollback-queued'], 'rollback') == original
+            if not re.fullmatch(r'[0-9a-f]{32}', row['boot_id']) or row['boot_id'] in boot_ids:
+                raise ValueError(f'{phase} did not report a fresh boot ID')
+            boot_ids.add(row['boot_id'])
+            verify_phase(phase, statuses, original, updated)
             result['uefi_boots'] += 1
             result['stages'][phase] = {'observation': row, 'statuses': statuses}
         assert 'LADYBOOT_LIFECYCLE_OK' in serial

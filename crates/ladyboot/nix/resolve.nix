@@ -27,7 +27,8 @@ let
     inherit (security) skopeo criu;
     ntpd-rs = import ./ntpd-rs.nix { inherit pkgs; };
     bootc = pkgs.bootc; inherit systemd; busybox = pkgs.busybox;
-    ostree = pkgs.ostree; kmod = pkgs.kmod; ca-certificates = pkgs.cacert;
+    # Match the pinned bootc build and the required prepare-root.conf setting.
+    ostree = pkgs.ostree-full; kmod = pkgs.kmod; ca-certificates = pkgs.cacert;
     nftables = pkgs.nftables; iproute2 = pkgs.iproute2; ethtool = pkgs.ethtool;
     qemu-agent = pkgs.qemu_kvm.ga;
     inherit (runtime) podman crun;
@@ -41,7 +42,7 @@ let
     inherit (pkgs) dosfstools efibootmgr coreutils;
   };
   roles = {
-    bootc-base = { packages = [ "bootc" "skopeo" "systemd" "busybox" "ostree" "kmod" "ca-certificates" ]; reason = "Bootable system, immutable deployments, module loading and TLS trust"; };
+    bootc-base = { packages = [ "bootc" "skopeo" "systemd" "busybox" "ostree" "kmod" "ca-certificates" ]; reason = "Bootable system, composefs-enabled OSTree deployments, module loading and TLS trust"; };
     virtio-vm = { packages = []; reason = "Virtio storage, console, network and entropy hardware support"; };
     qemu-agent = { packages = [ "qemu-agent" ]; reason = "Explicit hypervisor management channel"; };
     network-dhcp = { packages = [ "nftables" ]; reason = "DHCPv4 addressing with a default-deny packet policy"; };

@@ -29,7 +29,7 @@
     python3 ${./archive_inventory.py} ${image} ${rootfs}/usr/share/ladyboot/inventory.json
     touch "$out"
   '';
-  rootfs = pkgs.runCommand "ladyboot-rootfs-checks" { nativeBuildInputs = [ pkgs.python3Minimal rootfs.systemd ] ++ pkgs.lib.optional (rootfs.timeClient != null) rootfs.timeClient; } ''
+  rootfs = pkgs.runCommand "ladyboot-rootfs-checks" { nativeBuildInputs = [ pkgs.python3Minimal pkgs.zstd pkgs.cpio rootfs.systemd ] ++ pkgs.lib.optional (rootfs.timeClient != null) rootfs.timeClient; } ''
     python3 ${./inventory.py} verify ${rootfs} ${rootfs}/usr/share/ladyboot/plan.json
     python3 ${../tests/test_rootfs.py} ${rootfs}
     python3 ${../tests/test_generator_paths.py} ${rootfs}

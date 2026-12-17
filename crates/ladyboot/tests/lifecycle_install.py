@@ -1,5 +1,6 @@
 """Install the production archive onto the newly created second guest disk."""
 import json
+import os
 import re
 from pathlib import Path
 import shutil
@@ -12,28 +13,69 @@ def run(command, timeout=120):
     subprocess.run(command, check=True, timeout=timeout)
 
 
-def main():
-    assert Path('/sys/firmware/efi').is_dir(), 'installer must boot with UEFI'
-    devices = json.loads(subprocess.check_output(
-        ['lsblk', '--json', '--bytes', '--nodeps', '--output', 'PATH,SERIAL,SIZE'],
-        text=True, timeout=10))['blockdevices']
-    # SCSI probing is asynchronous: /dev/sda and /dev/sdb can swap names.
-    targets = [device for device in devices if device['serial'] == 'ladyboot-target']
-    assert len(targets) == 1, 'expected exactly one explicitly identified target'
+def target_disk(devices):
+    targets = [device for device in devices if device.get('serial') == 'ladyboot-target'
+               and device.get('type') == 'disk']
+    if len(targets) != 1:
+        raise ValueError('expected exactly one explicitly identified target')
     target_device = targets[0]['path']
-    assert re.fullmatch(r'/dev/sd[a-z]+', target_device), 'expected a whole SCSI disk'
-    assert int(targets[0]['size']) == 16 * 1024**3
+    if not re.fullmatch(r'/dev/sd[a-z]+', target_device) or int(targets[0]['size']) != 16 * 1024**3:
+        raise ValueError('expected a whole 16 GiB SCSI disk')
+    return target_device
+
+
+def installed_root(target, devices):
+    roots = [device for device in devices if device.get('label') == 'root']
+    if target_disk(devices) != target or len(roots) != 1:
+        raise ValueError('expected one installed root on the original target')
+    root = roots[0]
+    if (root['type'] != 'part' or root['fstype'] != 'ext4' or any(root['mountpoints'])
+            or root['pkname'] != target.removeprefix('/dev/')
+            or not re.fullmatch(re.escape(target) + r'[1-9][0-9]*', root['path'])):
+        raise ValueError(f'expected an unmounted ext4 partition of {target}, found {root}')
+    return root
+
+
+def devices(*arguments):
+    return json.loads(subprocess.check_output(
+        ['lsblk', '--json', '--bytes', '--list', '--output',
+         'PATH,SERIAL,SIZE,TYPE,LABEL,PKNAME,FSTYPE,RO,MOUNTPOINTS', *arguments],
+        text=True, timeout=10))['blockdevices']
+
+
+def main():
+    if not Path('/sys/firmware/efi').is_dir():
+        raise ValueError('installer must boot with UEFI')
+    # SCSI probing is asynchronous: /dev/sda and /dev/sdb can swap names.
+    run(['udevadm', 'settle', '--timeout=30'])
+    target_device = target_disk(devices('--nodeps'))
     name = target_device.removeprefix('/dev/')
-    assert not list(Path('/sys/block/' + name).glob(name + '[0-9]*')), 'target is not blank'
+    if list(Path('/sys/block/' + name).glob(name + '[0-9]*')) or subprocess.check_output(
+            ['wipefs', '--no-act', '--noheadings', '--output', 'TYPE', target_device],
+            text=True, timeout=10).strip():
+        raise ValueError('target is not blank')
     source = '/opt/qualification/os-v1.oci.tar'
     target = '/var/lib/ladyboot-qualification/current.oci.tar'
-    run(['bootc', 'install', 'to-disk', '--filesystem=ext4',
+    # bootc 1.6 leaves /run/bootc/storage bound to the target after a
+    # successful install. Drop its mounts before checking the new partition.
+    run(['unshare', '--mount', '--propagation', 'private', '--',
+         'bootc', 'install', 'to-disk', '--filesystem=ext4',
          '--source-imgref=oci-archive:' + source, '--target-transport=oci-archive',
          '--target-imgref=' + target, '--karg=console=ttyS0', target_device], timeout=900)
+    run(['udevadm', 'settle', '--timeout=30'])
+    root = installed_root(target_device, devices(target_device))
+    # bootc leaves the new filesystem read-only. Never reopen a global label.
+    if root['ro']:
+        run(['blockdev', '--setrw', root['path']])
     mount = Path('/mnt/lifecycle-target')
     mount.mkdir(parents=True)
-    run(['mount', '/dev/disk/by-label/root', str(mount)])
+    run(['mount', root['path'], str(mount)])
     try:
+        run(['mount', '-o', 'remount,rw', root['path'], str(mount)])
+        if mount.stat().st_dev != Path(root['path']).stat().st_rdev or os.statvfs(mount).f_flag & os.ST_RDONLY:
+            raise ValueError('installed root is not the selected writable filesystem')
+        if not any((mount / 'boot/loader/entries').glob('*.conf')):
+            raise ValueError('missing installed boot entries')
         deployments = list((mount / 'ostree/deploy/default/deploy').glob('*.0'))
         assert len(deployments) == 1, deployments
         etc = deployments[0] / 'etc'

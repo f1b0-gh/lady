@@ -1,8 +1,10 @@
 """Refusals must happen before disk creation or external tool execution."""
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -64,17 +66,19 @@ class DriverRefusals(unittest.TestCase):
     def test_podman_timeout_retains_failure_result(self):
         class StuckProcess:
             returncode = None
+            terminating = False
             def poll(self):
                 return self.returncode
             def wait(self, timeout=None):
-                if timeout is not None:
+                if self.returncode is None:
                     raise subprocess.TimeoutExpired('synthetic-qemu', timeout)
-                self.returncode = -9
                 return self.returncode
             def terminate(self):
-                pass
+                self.terminating = True
             def kill(self):
-                pass
+                if not self.terminating:
+                    raise AssertionError('guest was killed before a graceful stop attempt')
+                self.returncode = -9
 
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -90,13 +94,12 @@ class DriverRefusals(unittest.TestCase):
                  mock.patch.object(podman_vm.subprocess, 'run'), \
                  mock.patch.object(podman_vm.subprocess, 'Popen', return_value=StuckProcess()), \
                  mock.patch.object(podman_vm, 'wait_for', create=True, side_effect=TimeoutError('fixture timeout')):
-                try:
+                with self.assertRaises(SystemExit):
                     podman_vm.main()
-                except (Exception, SystemExit):
-                    pass
             self.assertTrue((output / 'result.json').is_file(), 'timeout lost its structured failure result')
             result = json.loads((output / 'result.json').read_text())
             self.assertFalse(result['passed'])
+            self.assertEqual(result['qemu_returncode'], -9)
             self.assertIn('Timeout', result['error'])
 
     def test_network_refuses_a_pre_nts_success_marker(self):
@@ -125,67 +128,89 @@ class DriverRefusals(unittest.TestCase):
             self.assertFalse(json.loads((output / 'result.json').read_text())['passed'])
 
 
-    def test_installer_creates_mountpoint_on_minimal_filesystem(self):
+    def test_installer_reopens_only_the_new_root_and_remounts_before_writing(self):
         class ReachedMount(Exception):
             pass
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / 'sys/firmware/efi').mkdir(parents=True)
             (root / 'sys/block/sda').mkdir(parents=True)
-            devices = {'blockdevices': [
-                {'path': '/dev/sda', 'serial': 'ladyboot-target', 'size': 16 * 1024**3}]}
+            disk = {'path': '/dev/sda', 'serial': 'ladyboot-target', 'type': 'disk', 'size': 16 * 1024**3}
+            partition = {'path': '/dev/sda3', 'label': 'root', 'pkname': 'sda',
+                         'type': 'part', 'fstype': 'ext4', 'ro': True, 'mountpoints': [None]}
+            def output(command, **_kwargs):
+                if command[0] == 'wipefs':
+                    return ''
+                devices = [disk, partition] if '/dev/sda' in command else [disk]
+                return json.dumps({'blockdevices': devices})
+            events = []
             def run(command, **_kwargs):
+                if 'bootc' in command:
+                    events.append(command[:8])
+                if command[0] == 'blockdev':
+                    events.append(command)
                 if command[0] == 'mount':
                     self.assertTrue(Path(command[-1]).is_dir())
-                    raise ReachedMount
+                    events.append(command[:-1])
+                    if 'remount,rw' in command:
+                        raise ReachedMount
             with mock.patch.object(lifecycle_install, 'Path',
                                    side_effect=lambda name: root / name.removeprefix('/')), \
                  mock.patch.object(lifecycle_install.subprocess, 'check_output',
-                                   return_value=json.dumps(devices)), \
+                                   side_effect=output), \
                  mock.patch.object(lifecycle_install, 'run', side_effect=run):
                 with self.assertRaises(ReachedMount):
                     lifecycle_install.main()
+            self.assertEqual(events, [
+                ['unshare', '--mount', '--propagation', 'private', '--', 'bootc', 'install', 'to-disk'],
+                ['blockdev', '--setrw', '/dev/sda3'],
+                ['mount', '/dev/sda3'],
+                ['mount', '-o', 'remount,rw', '/dev/sda3'],
+            ])
+
+    def test_installed_root_requires_a_unique_unmounted_child_of_the_same_disk(self):
+        disk = {'path': '/dev/sda', 'serial': 'ladyboot-target', 'type': 'disk', 'size': 16 * 1024**3}
+        root = {'path': '/dev/sda3', 'label': 'root', 'pkname': 'sda',
+                'type': 'part', 'fstype': 'ext4', 'ro': False, 'mountpoints': [None]}
+        for rows in [[disk], [disk, root, dict(root, path='/dev/sda4')],
+                     [disk, dict(root, pkname='sdb')], [disk, dict(root, path='/dev/sdb3')],
+                     [disk, dict(root, path='/dev/sda3/../sdb')], [disk, dict(root, fstype='vfat')],
+                     [disk, dict(root, mountpoints=['/'])], [dict(disk, serial='other'), root]]:
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                lifecycle_install.installed_root('/dev/sda', rows)
+        self.assertEqual(lifecycle_install.installed_root('/dev/sda', [disk, root]), root)
 
     def test_installer_target_selection_survives_reversed_disk_names(self):
-        class ReachedInstall(Exception):
-            pass
         for target, installer in [('/dev/sda', '/dev/sdb'), ('/dev/sdb', '/dev/sda')]:
             with self.subTest(target=target):
                 devices = [
-                    {'path': installer, 'serial': None, 'size': 8 * 1024**3},
-                    {'path': target, 'serial': 'ladyboot-target', 'size': 16 * 1024**3},
+                    {'path': installer, 'serial': None, 'type': 'disk', 'size': 8 * 1024**3},
+                    {'path': target, 'serial': 'ladyboot-target', 'type': 'disk', 'size': 16 * 1024**3},
                 ]
-                def lsblk(command, **_kwargs):
-                    requested = [x for x in command if x.startswith('/dev/')]
-                    return json.dumps({'blockdevices': [d for d in devices
-                                       if not requested or d['path'] in requested]})
-                fake_path = mock.Mock()
-                fake_path.is_dir.return_value = True
-                fake_path.glob.return_value = []
-                with mock.patch.object(lifecycle_install.subprocess, 'check_output', side_effect=lsblk), \
-                     mock.patch.object(lifecycle_install, 'Path', return_value=fake_path), \
-                     mock.patch.object(lifecycle_install, 'run', side_effect=ReachedInstall) as run:
-                    with self.assertRaises(ReachedInstall):
-                        lifecycle_install.main()
-                self.assertEqual(run.call_args.args[0][-1], target)
+                self.assertEqual(lifecycle_install.target_disk(devices), target)
 
     def test_installer_rejects_ambiguous_or_invalid_targets_before_install(self):
-        target = {'path': '/dev/sda', 'serial': 'ladyboot-target', 'size': 16 * 1024**3}
+        target = {'path': '/dev/sda', 'serial': 'ladyboot-target', 'type': 'disk', 'size': 16 * 1024**3}
         for devices in [[], [target, dict(target, path='/dev/sdb')],
-                        [dict(target, size=8 * 1024**3)],
-                        [dict(target, path='/dev/sda1')],
-                        [dict(target, path='/dev/../sda')]]:
-            with self.subTest(devices=devices):
-                fake_path = mock.Mock()
-                fake_path.is_dir.return_value = True
-                fake_path.glob.return_value = []
-                with mock.patch.object(lifecycle_install.subprocess, 'check_output',
-                                       return_value=json.dumps({'blockdevices': devices})), \
-                     mock.patch.object(lifecycle_install, 'Path', return_value=fake_path), \
-                     mock.patch.object(lifecycle_install, 'run') as run:
-                    with self.assertRaises((ValueError, AssertionError)):
-                        lifecycle_install.main()
-                    run.assert_not_called()
+                        [dict(target, size=8 * 1024**3)], [dict(target, type='part')],
+                        [dict(target, path='/dev/sda1')], [dict(target, path='/dev/../sda')]]:
+            with self.subTest(devices=devices), self.assertRaises(ValueError):
+                lifecycle_install.target_disk(devices)
+
+    def test_installer_rejects_a_whole_disk_filesystem_before_install(self):
+        disk = {'path': '/dev/sda', 'serial': 'ladyboot-target', 'type': 'disk', 'size': 16 * 1024**3}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'sys/firmware/efi').mkdir(parents=True)
+            (root / 'sys/block/sda').mkdir(parents=True)
+            with mock.patch.object(lifecycle_install, 'Path',
+                                   side_effect=lambda name: root / name.removeprefix('/')), \
+                 mock.patch.object(lifecycle_install, 'devices', return_value=[disk]), \
+                 mock.patch.object(lifecycle_install.subprocess, 'check_output', return_value='ext4'), \
+                 mock.patch.object(lifecycle_install, 'run') as run:
+                with self.assertRaisesRegex(ValueError, 'not blank'):
+                    lifecycle_install.main()
+                self.assertEqual([call.args[0][0] for call in run.call_args_list], ['udevadm'])
 
     def test_installer_boot_uses_the_prepared_filesystem_label(self):
         class Completed:
@@ -207,7 +232,9 @@ class DriverRefusals(unittest.TestCase):
                 bootc_lifecycle.boot('synthetic-qemu', directory, directory / 'vars',
                                      directory / 'target', directory / 'boot', installer, root)
             command = qemu.call_args.args[0]
-            self.assertIn('root=LABEL=' + label, command[command.index('-append') + 1].split())
+            kernel_args = command[command.index('-append') + 1].split()
+            self.assertIn('root=LABEL=' + label, kernel_args)
+            self.assertIn('systemd.unit=ladyboot-lifecycle-install.service', kernel_args)
 
     def test_log_size_checked_before_reading(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -217,10 +244,83 @@ class DriverRefusals(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_log(path)
 
+    def test_interruption_requires_a_live_guest_waiting_after_the_sync(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            qemu = root / 'fixture'
+            qemu.write_text(f'#!{sys.executable}\nimport time\n'
+                            'print("LADYBOOT_RESET_READY", flush=True)\ntime.sleep(10)\n')
+            qemu.chmod(0o700)
+            args = (str(qemu), root, root / 'vars', root / 'target')
+            serial = bootc_lifecycle.boot(*args, root / 'interrupted', interrupt=True)
+            self.assertIn('LADYBOOT_RESET_READY', serial)
+            qemu.write_text(f'#!{sys.executable}\nprint("normal exit")\n')
+            with self.assertRaises(RuntimeError):
+                bootc_lifecycle.boot(*args, root / 'clean', interrupt=True)
+
+    def test_explicit_kvm_boot_keeps_disk_only_and_offline(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            qemu = root / 'fixture'
+            qemu.write_text(f'#!{sys.executable}\n')
+            qemu.chmod(0o700)
+            bootc_lifecycle.boot(str(qemu), root, root / 'vars', root / 'target',
+                                 root / 'boot', accel='kvm')
+            command = json.loads((root / 'boot/command.json').read_text())
+            self.assertIn('q35,accel=kvm', command)
+            self.assertEqual(command[command.index('-cpu') + 1], 'host')
+            self.assertEqual(command[command.index('-nic') + 1], 'none')
+            self.assertNotIn('-kernel', command)
+            self.assertNotIn('-initrd', command)
+
+    def test_expected_os_identity_requires_one_oci_manifest(self):
+        digest = 'sha256:' + '3' * 64
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'os.tar'
+            for digests in [[digest], [], [digest, digest], ['sha256:abc']]:
+                index = json.dumps({'manifests': [{'digest': item} for item in digests]}).encode()
+                with tarfile.open(path, 'w') as archive:
+                    info = tarfile.TarInfo('index.json')
+                    info.size = len(index)
+                    archive.addfile(info, io.BytesIO(index))
+                if digests == [digest]:
+                    self.assertEqual(bootc_lifecycle.archive_digest(path), digest)
+                else:
+                    with self.assertRaises(ValueError):
+                        bootc_lifecycle.archive_digest(path)
+
+    def test_recovery_requires_the_original_boot_and_exact_restaged_image(self):
+        def image(digit):
+            return {'image': {'imageDigest': 'sha256:' + digit * 64}}
+        original, updated = ('sha256:' + digit * 64 for digit in '12')
+        statuses = {'booted': {'status': {'booted': image('1'), 'staged': None}},
+                    'staged-update': {'status': {'booted': image('1'), 'staged': image('2')}}}
+        bootc_lifecycle.verify_phase('stage', statuses, original, updated)
+        for key, slot, value in [('booted', 'booted', image('2')), ('booted', 'staged', image('2')),
+                                 ('staged-update', 'staged', image('3')),
+                                 ('staged-update', 'booted', image('2'))]:
+            with self.subTest(key=key, slot=slot), mock.patch.dict(statuses[key]['status'], {slot: value}):
+                with self.assertRaises(ValueError):
+                    bootc_lifecycle.verify_phase('stage', statuses, original, updated)
+
+    def test_updated_boot_requires_rollback_to_the_original_digest(self):
+        def image(value):
+            return {'image': {'imageDigest': value}}
+        original, updated = ('sha256:' + digit * 64 for digit in '12')
+        running = {'booted': image(updated), 'rollback': image(original), 'staged': None}
+        statuses = {'booted': {'status': running},
+                    'rollback-queued': {'status': dict(running, rollbackQueued=True)}}
+        bootc_lifecycle.verify_phase('updated', statuses, original, updated)
+        running['rollback'] = image(updated)
+        with self.assertRaises(ValueError):
+            bootc_lifecycle.verify_phase('updated', statuses, original, updated)
+
     def test_journal_status_records_preserve_json_and_reject_truncation(self):
         serial = '''[  12.100] sh[25]: LADYBOOT_STATUS_BEGIN booted
+[  12.109] EXT4-fs (sda3): re-mounted test-filesystem.
+[  12.110] other[10]: {"status": "unrelated"}
 [  12.101] bootc[26]: {"status": {"staged": null, "booted": {"incompatible": false}}}
-[  12.102] sh[25]: LADYBOOT_STATUS_END
+localhost login: [  12.102] lifecycle_guest.sh[25]: LADYBOOT_STATUS_END
 [  12.103] sh[25]: LADYBOOT_OBSERVATION phase=prepare version=1 machine=1234 home_uid=1000
 '''
         statuses, observations = records(serial)
@@ -228,6 +328,10 @@ class DriverRefusals(unittest.TestCase):
         self.assertEqual(observations, [{'phase': 'prepare', 'version': '1', 'machine': '1234', 'home_uid': '1000'}])
         with self.assertRaises(AssertionError):
             records(serial.split('LADYBOOT_STATUS_END')[0])
+        with self.assertRaises(json.JSONDecodeError):
+            records(serial.replace('"staged": null', '"staged":'))
+        with self.assertRaises(ValueError):
+            records(serial + serial)
 
 
 if __name__ == '__main__':
