@@ -20,7 +20,7 @@ owners.
 | Tool | Use it to | Guide |
 | --- | --- | --- |
 | **Ladybom** | Inventory Cargo, Python, npm and Go source metadata; export SBOMs; inspect dependency graphs and supplied security advisories | [CLI](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/crates/ladybom-cli/README.md) · [Rust API](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/crates/ladybom/README.md) |
-| **Ladyshell** | Prepare authorized OpenShell environments, run tasks and retain their state and exports | [Usage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md) |
+| **Ladyshell** | Set a coding agent's permissions, run it in OpenShell and verify its edits before publication | [Usage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md) · [Rust API](crates/ladyshell/README.md) |
 | **Ladyboot** | Describe system needs in Nickel and build bootc OS images with Nix | [Profiles and images](https://github.com/f1b0-gh/lady/blob/ladyboot-v0.1.0/crates/ladyboot/README.md) |
 | **Ladyhost** | Keep GitHub credentials and signing keys on the host; publish and integrate reviewed Jujutsu commits | [Host workflow](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/crates/ladyhost/README.md) |
 
@@ -61,6 +61,15 @@ Nix/Go artifacts use a separate,
 3. **Retain and review.** Results and exports remain available for inspection.
    Ladyhost performs forge and signing operations on the host, then verifies the
    selected commits and review policy before integration.
+
+**Ladyshell is a security control plane for AI coding agents.** For example,
+an agent updating a dependency may need a model connection while the
+compatibility tests must stay private. OpenShell runs the agent's sandbox.
+Ladyshell lets the host run those tests on an
+[offline copy of the edits](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#offline-check-requests).
+The agent can request a check while the host keeps the tests, logs and verdict.
+The [Ladyshell experiment](crates/ladyshell/README.md#what-the-network-policy-allowed)
+shows which requests reached an approved model endpoint under each policy.
 
 Ladyboot is a separate system-build path: Nickel validates needs, Nix selects
 pinned packages and assembles the image, and Rust locks inputs and verifies

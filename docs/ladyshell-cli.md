@@ -3,11 +3,12 @@
 When you return to a coding task, which sandbox belongs to your project?
 Does it still have the permissions you approved?
 
-Ladyshell records the project, sandbox identity and approved configuration
-on your Linux host. You can list those records locally. Before running a
-command, Ladyshell checks the live OpenShell sandbox against the recorded
-identity and policy. You can review the agent's edits before bringing them
-back into your checkout.
+Ladyshell lets you choose which files and tools a coding agent can use and
+where it can connect. It records the project, sandbox identity and configuration
+on your Linux host. Before running a command, Ladyshell checks the live
+OpenShell sandbox against the recorded identity and policy. You can
+[run private tests offline](#run-private-tests-offline) and review the edits
+before bringing them back into your checkout.
 
 ## Find a sandbox
 
