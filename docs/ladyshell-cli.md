@@ -19,7 +19,7 @@ both `ladyshell` and `audit-validator`.
 Use `--locked` to build with the dependency versions in the release archive.
 
 ```sh
-cargo install --registry crates-io ladyshell-cli --version 0.3.0 --locked
+cargo install --registry crates-io ladyshell-cli --version 0.3.1 --locked
 ladyshell list --json
 ```
 
@@ -49,9 +49,9 @@ ladyshell status --state "$STATE_DIR"
 
 ## Start a new environment
 
-Follow the [0.3.0 first-run guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#first-run)
+Follow the [0.3.1 first-run guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.1/docs/usage.md#first-run)
 to prepare the native tools, gateway and provider. Use the trusted
-[ladyshell-v0.3.0 source tree](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.0)
+[ladyshell-v0.3.1 source tree](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.1)
 for `--resources`. Cargo installs the binaries separately from the Nickel
 and Nix recipes. Keep the state directory outside the project.
 
@@ -64,18 +64,18 @@ and Nix recipes. Keep the state directory outside the project.
    project's configured checks or `run` for an explicit command.
 
 Use `ladyshell help COMMAND` for syntax or see the
-[command reference](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md).
+[command reference](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.1/docs/usage.md).
 To embed Ladyshell in a host application, use the
-[Rust library](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/crates/ladyshell/README.md).
+[Rust library](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.1/crates/ladyshell/README.md).
 
 ## Run private tests offline
 
-Ladyshell 0.3.0 includes `check-request`, `check-pending` and `isolation`.
-The [offline check guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#offline-check-requests)
+Ladyshell 0.3.1 includes `check-request`, `check-pending` and `isolation`.
+The [offline check guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.1/docs/usage.md#offline-check-requests)
 explains how to keep private files out of the agent's workspace and run
 checks on a separate offline copy of its edits. A `SENT` reply only
 acknowledges storage of the request. The host keeps the verdict and logs.
-For sensitive workloads, read the [timing and placement limits](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/qualification/timing/README.md)
+For sensitive workloads, read the [timing and placement limits](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.1/qualification/timing/README.md)
 before choosing a verifier.
 
 ## Verification and licenses
@@ -87,5 +87,5 @@ portable validator interface outside the checkout.
 Lady code is Apache-2.0 licensed. The bundled audit validator and imported
 audit materials retain their MIT license and copyright notices.
 
-[Published 0.3.0 source](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.0) ·
-[Archive checksum](https://crates.io/api/v1/crates/ladyshell-cli/0.3.0)
+[Published 0.3.1 source](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.1) ·
+[Archive checksum](https://crates.io/api/v1/crates/ladyshell-cli/0.3.1)

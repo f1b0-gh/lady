@@ -7,7 +7,7 @@ publish = ["kellnr", "crates-io"]
 license = "Apache-2.0 AND MIT"
 name = "ladyshell-cli"
 default-run = "ladyshell"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 description = "Run authorized OpenShell tasks and retain their execution evidence"
 repository = "https://github.com/f1b0-gh/lady"
@@ -23,7 +23,7 @@ name = "audit-validator"
 path = "src/bin/audit-validator.rs"
 
 [dependencies]
-ladyshell = { version = "=0.3.0", path = "crates/ladyshell" }
+ladyshell = { version = "=0.3.1", path = "crates/ladyshell" }
 clap = { version = "4", features = ["derive"] }
 serde_json.workspace = true
 
