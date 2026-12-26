@@ -1,16 +1,31 @@
 # Ladyshell library
 
-A coding agent proposes a change to `src/lib.rs`. Your application needs to
-decide which files the agent may work on, which commands it may run and
-whether the sandbox still matches the plan you approved.
+A coding agent proposes a change to `src/lib.rs`. You want to test the change
+without giving the agent your private regression tests or the credentials
+to publish it.
 
-With Ladyshell, your Rust application selects the source files and reviews
-an OpenShell plan. Before execution, Ladyshell checks the sandbox's identity,
-owner, provider settings and effective policy. You can inspect the resulting
-edits before applying or publishing them.
+**Ladyshell is a security control plane for AI coding agents.** Your Rust
+application selects the files, tools and network access for each task.
+Before execution, Ladyshell checks the OpenShell sandbox's identity, owner,
+provider settings and effective policy against the approved plan. The host
+can inspect the edits, run private checks offline and decide whether to publish.
 
 For the `ladyshell` and `audit-validator` commands, see the
 [CLI guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/ladyshell-cli.md).
+
+## Why use Ladyshell with OpenShell?
+
+OpenShell can be enough when one sandbox policy covers the whole task.
+It enforces limits on file access, system calls and network connections.
+But if the agent can read a private test and contact a remote model,
+it can include the test in an [approved request](https://docs.nvidia.com/openshell/v0.1.10/security/best-practices).
+In our [local experiment](#what-the-network-policy-allowed), even with
+network access limited to inference, all three attempts to send a fake
+secret to the permitted model API succeeded.
+
+Ladyshell separates those steps. The agent edits `src/lib.rs` online.
+The host adds the private tests only to an [offline copy](#keep-private-checks-offline).
+For publication, the host can require [checks on the exact exported files](#verify-the-exact-edits-before-publication).
 
 ## Check an export path
 
@@ -90,14 +105,45 @@ continuous session invalidates it.
 
 ## Keep private checks offline
 
-An approved model request can carry any text the agent sees. Keep private
-test files on the host and add them only to the
-offline verifier's copy of the edits. Keep the verdict and logs on the host
-too. See the [mission network settings](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#mission-network-access)
-and [isolated verification guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/qualification/timing/README.md).
+In an [inference-only mission](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#mission-network-access),
+you can reserve private tests on the host by recording their paths, hashes
+and executable bits. When the host runs a check, Ladyshell combines those
+tests with the edited `src/lib.rs` in a fresh offline OpenShell sandbox.
+The agent can [request a check](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#offline-check-requests)
+and receive an acknowledgment. The host keeps the verdict and logs.
 
 Local stop and restart can still expose timing information. Sensitive
-checks require independently verified physical separation.
+checks require [independently verified physical separation](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/qualification/timing/README.md).
+
+### What the network policy allowed
+
+In a [controlled experiment](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/qualification/egress/README.md#check-project-code-against-an-approved-destination),
+a build hook, a unit test and a subprocess each tried to send a fake secret
+to three destinations. We counted what the local servers received.
+
+| Where project code ran | Model API path | Another path on the same server | Second server | Total delivered |
+| --- | ---: | ---: | ---: | ---: |
+| Online, full REST access to the first server | 3 | 3 | 0 | 6 of 9 |
+| Online, three inference operations allowed | 3 | 0 | 0 | 3 of 9 |
+| Separate offline verifier | 0 | 0 | 0 | 0 of 9 |
+
+Restricting the paths blocked requests to the neighboring endpoint.
+Moving the project code offline also stopped delivery to the approved
+endpoint. The online client could still reach it before and after the checks.
+
+We ran this on 2026-12-26 at Lady revision `375cf4cd41f1` with OpenShell
+0.1.10 on Linux using Docker. To isolate network policy, we ran project code
+under a permitted parent without Ladyshell's guarded chat launcher. The
+client and credentials were synthetic. No real model received a request.
+
+## Verify the exact edits before publication
+
+Passing private tests does not authorize publication. The host can require
+[both OpenShell and Firecracker checks](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#require-both-openshell-and-firecracker)
+on the same exported files and executable bits. OpenShell runs the commands
+in the host policy. A pinned Firecracker image runs its own verifier.
+Both jobs must pass and finish cleanup. Ladyshell checks both records
+against the export before publication.
 
 ## Recover interrupted broker work
 
