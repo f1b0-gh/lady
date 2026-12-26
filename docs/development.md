@@ -152,6 +152,18 @@ OpenShell deployment, OS image lifecycle, or GitHub App installation.
 
 ## Known dependency findings
 
+The [0.3.0 review](../resources/dependency-review-0.3.0.json) compares the
+release lock against the merge of the isolated verifier. On 2026-12-26,
+the registry check covered all 291 external versions. The release uses
+`serde_json 1.0.157` for [RawValue validation](https://rustsec.org/advisories/RUSTSEC-2026-0649.html),
+[stack use](https://rustsec.org/advisories/RUSTSEC-2026-0650.html) and
+[boolean map keys](https://rustsec.org/advisories/RUSTSEC-2026-0659.html).
+The lock also updates [cookie](https://rustsec.org/advisories/RUSTSEC-2026-0594.html)
+to 0.18.4 and replaces the yanked pin-project-lite 0.2.17 with 0.2.19.
+Parquet still depends on unmaintained Chrono in Ladybom Graph. Ladyshell
+uses the graph library only in CLI tests. The review covers the bundled
+SQLite source separately. It does not qualify deployment images.
+
 The 0.2.0 release review retains the previous reference and records its exact
 changes in [the release review](../resources/dependency-review-0.2.0.json).
 Ladyshell now requires `url >=2.5.9`, fixing
@@ -268,9 +280,9 @@ After a release is verified on Kellnr, maintainers can separately publish
 the selected package and version from the same commit using
 `cargo publish -p PACKAGE --registry crates-io`.
 
-## Ladyshell source checkout
+## Ladyshell 0.3.0
 
-On the unreleased development branch, `execution::upload_before` adds an exclusive
+In Ladyshell 0.3.0, `execution::upload_before` adds an exclusive
 Unix-seconds initiation deadline to `upload`. The host clock is checked before
 preflight and again immediately before transport; expiry, clock failure and
 observed clock rollback refuse initiation. This bound grants no authority and
@@ -281,5 +293,5 @@ The existing `upload` signature and behavior remain available.
 Native configurations may explicitly select `sandbox.mode = "offline"` and omit
 `provider` for workloads without model access. The effective network policy and
 provider list must both be empty; normal native configurations retain their
-provider requirement. See the [offline workload and recovery guide](https://github.com/f1b0-gh/lady/blob/main/docs/usage.md#offline-native-workloads)
+provider requirement. See the [offline workload and recovery guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#offline-native-workloads)
 for image inputs, supported commands and bounded cold-start recovery.

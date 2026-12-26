@@ -1,10 +1,10 @@
 # Isolated check dispatch and timing measurements
 
-These commands require the Ladyshell checkout on Linux. They are absent
-from the 0.2.0 release. Use the [native prerequisites](../../docs/development.md)
+Use Ladyshell 0.3.0 on Linux with the matching checkout for the measurement
+scripts. Prepare the [native prerequisites](../../docs/development.md)
 and an inference-only mission with a nonzero check budget. Run the
 controller as a trusted operator. Agents get only the fixed
-[submission streams](../../docs/usage.md#offline-check-requests-checkout-only).
+[submission streams](../../docs/usage.md#offline-check-requests).
 Keep state, queues, clocks used by the scheduler, credentials and evidence
 outside all agent mounts.
 

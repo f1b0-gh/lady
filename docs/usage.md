@@ -126,7 +126,9 @@ is also read to verify the supplied report against an independent source snapsho
 its effective policy before publishing state. Changed inputs require explicit
 reconciliation; existing states are never silently migrated.
 
-### Mission network access (checkout only)
+<a id="mission-network-access-checkout-only"></a>
+
+### Mission network access
 
 In the native profile, select a network policy per mission. For example,
 with `src` in `sources.include`, this mission reserves one host file for
@@ -179,7 +181,7 @@ test guesses about private inputs. Set `check_requests = 0` to disable requests.
 
 The selected mission sets the source workspace's network policy. For
 `inference-only`, Ladyshell runs declared checks, including inherited checks,
-in a [separate offline verifier](#offline-check-requests-checkout-only).
+in a [separate offline verifier](#offline-check-requests).
 An offline mission drops the configured provider and refuses
 network requests and agent audits. A mission cannot widen an offline dependency
 or an offline sandbox. The fixed broker has its own policy.
@@ -199,7 +201,7 @@ requests can carry source text. WebSocket upgrades, analytics, plugins and
 login or refresh routes are outside this scope. Send project hooks to the
 offline verifier.
 
-In this checkout, `chat` and `resume` in inference-only workspaces require
+`chat` and `resume` in inference-only workspaces require
 an image-owned Linux launcher and the reviewed static x86-64 Codex ELF.
 Image preparation checks that the launcher starts the exact Codex binary
 without network access. Chat requests disable shell tools, hooks, plugins
@@ -234,7 +236,9 @@ environment retains the prior sandbox. Admission records the requested and
 effective policy digests, runtime generation and observation interval.
 Admission alone leaves traffic counts unknown.
 
-### Offline check requests (checkout only)
+<a id="offline-check-requests-checkout-only"></a>
+
+### Offline check requests
 
 For an inference-only workspace, `ladyshell check --state "$STATE_DIR"`
 captures online edits, adds the pinned host inputs and runs the declared
@@ -288,7 +292,7 @@ its completion time, logs, receipts, publication commands and gateway access
 private. Schedule future sessions independently of results. An operator who
 sends a verdict back or restarts sessions only on failures can disclose
 private inputs. Ordinary dispatch leaves CPU and disk timing shared.
-The checkout offers [isolated dispatch](../qualification/timing/README.md).
+Ladyshell 0.3.0 offers [isolated dispatch](../qualification/timing/README.md).
 Local mode stops the online workload and its network supervisor before
 adding private files. Residual timing signals can survive the restart.
 When inputs require protection against hardware timing attacks, keep
@@ -312,7 +316,9 @@ Restoring stale counts can replay work. Older checkouts used a single
 counter and synchronous responses. Preserve those states separately and
 provision a fresh inference sandbox to use the two-command protocol.
 
-### Require both OpenShell and Firecracker (checkout only)
+<a id="require-both-openshell-and-firecracker-checkout-only"></a>
+
+### Require both OpenShell and Firecracker
 
 To make publication depend on both jobs, add `checks.appliance` to a
 host-owned policy. Replace the sample path and digest with a canonical
@@ -343,7 +349,9 @@ command results, policy and export. A standalone `check-vm.json` never
 authorizes publication. The paired setting cannot be combined with the
 external `checks.firecracker` compute driver contract.
 
-### Review network observations (checkout only)
+<a id="review-network-observations-checkout-only"></a>
+
+### Review network observations
 
 ```sh
 ladyshell network observe run.json
@@ -428,7 +436,7 @@ ladyshell sync --state "$STATE_DIR" --export
 
 `check` uses the checks retained by `apply` and stops at the first failure.
 An empty check list is refused. Offline and legacy-provider workspaces
-preserve command output and exit status. In this checkout, an inference-only
+preserve command output and exit status. An inference-only
 workspace uses an offline verifier and suppresses command output.
 Only offline and legacy-provider workspaces accept `shell` and `run`.
 The latter passes arguments after `--` directly to OpenShell in
@@ -609,7 +617,7 @@ Example policy:
 ```
 
 Select trusted assertions on the host. The agent can edit tests in the project.
-In this checkout, publication checks run in a fresh **offline** verifier.
+Publication checks run in a fresh **offline** verifier.
 The default uses the local OpenShell Docker driver, even for an online
 source. An experimental [Firecracker gateway client](../qualification/egress/compute.md)
 uses a dedicated compute service and a privileged host observer.
@@ -645,13 +653,13 @@ Every `publication` command requires `--state`. `check` requires both a retained
 `--branch` and `--message`; its `--policy` is optional. `reconcile` without flags
 observes the retained attempt; `--retry` and `--abandon` are mutually exclusive.
 
-The checkout-only `check-live` command checks a snapshot of the current
+The `check-live` command checks a snapshot of the current
 native workspace. End an inference-only session before running it. Keep
 both arguments under host control. The command leaves `last_sync`, the
 checkout and publication state unchanged. On success the CLI returns the
 pass result and check count. On failure it returns a fixed diagnostic.
 Keep all results and completion times on the host. For agent requests use
-[the submission command](#offline-check-requests-checkout-only). A later
+[the submission command](#offline-check-requests). A later
 change needs a fresh check.
 
 ## Managed tasks and review
@@ -721,7 +729,7 @@ All `review` commands except `merge-reconcile` require `--state DIR` and
 verified sandbox against a Ladybom removal plan. It prints the validation receipt
 to stdout unless `--output FILE` selects a new receipt file. Exit status is 0 for
 passed checks and 2 for a completed validation whose checks failed.
-In this checkout, inference-only validation verifies the removal plan
+Inference-only validation verifies the removal plan
 against a frozen export and runs the checks offline. A successful receipt
 identifies the disposable verifier and omits output digests and diagnostics.
 An offline verification error stops validation without a success receipt. Use

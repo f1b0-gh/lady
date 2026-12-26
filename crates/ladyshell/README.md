@@ -1,59 +1,136 @@
 # Ladyshell library
 
-Ladyshell prepares authorized OpenShell environments, verifies source and runtime
-identity, and retains execution state and audit evidence. Imported Ladybom reports
-grant no permissions. Authorization, provider checks and mandatory confinement
-remain separate from inventory and document validation.
+A coding agent proposes a change to `src/lib.rs`. Your application needs to
+decide which files the agent may work on, which commands it may run and
+whether the sandbox still matches the plan you approved.
 
-```toml
-[dependencies]
-ladyshell = "=0.2.0"
+With Ladyshell, your Rust application selects the source files and reviews
+an OpenShell plan. Before execution, Ladyshell checks the sandbox's identity,
+owner, provider settings and effective policy. You can inspect the resulting
+edits before applying or publishing them.
+
+For the `ladyshell` and `audit-validator` commands, see the
+[CLI guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/ladyshell-cli.md).
+
+## Check an export path
+
+On Linux, use stable Rust and a C compiler. Cargo may download dependencies.
+This example runs locally without OpenShell, Nix or a model account.
+
+```sh
+cargo new --bin --vcs none path-review
+cd path-review
 ```
 
-For the `ladyshell` and `audit-validator` executables, install `ladyshell-cli`.
-Native execution requires Linux, the explicitly prepared native tools and a
-trusted Lady resource tree selected with `--resources`. The crate includes its
-compile-time audit assets; it does not install or download a complete runtime
-workspace, Nix recipes, provider configuration or credentials.
+Add this line under the existing `[dependencies]` heading in `Cargo.toml`.
 
-See the [usage guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/usage.md),
-[audit guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/audits/usage.md) and
-[development guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/development.md).
+```toml
+ladyshell = "=0.3.0"
+```
 
-For the optional bounded broker storage primitives and their current integration
-limits, see [bounded storage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/broker-storage.md).
+Replace the new application's `src/main.rs` with this code.
 
-Embedding hosts can retain `state::Selection` before obtaining policy approval.
-It binds the original state directory's device/inode and a record digest; it
-grants no permission. `app::select_plan` selects a saved plan for
-`app::apply_expected` or `app::apply_broker_expected`. The expected plan is checked
-under the ordinary lifecycle locks before effects and retained in the operation
-journal. Recovery cannot substitute another plan or attach an approval to an
-older, unbound journal. Reopening the same completed approved operation verifies
-its original result and runtime; it does not create another sandbox.
+```rust
+use ladyshell::snapshot::validate_path;
 
-`state::select_generation` selects an existing environment for
-`execution::install_pinned` or `destroy::run_pinned`. It binds every state field
-except `last_sync`, which records export progress. A new sandbox, policy, source
-configuration, storage binding, continuous session or replacement directory is
-refused. `destroy::select_cancellation` and `destroy::cancel_broker_pinned` bind
-cancellation to the exact original incomplete broker provisioning record.
-These checks supplement fresh runtime verification and the embedding host's
-policy admission. Native and broker deployments use the same selection type.
+fn main() {
+    for path in ["src/lib.rs", "../secret"] {
+        let result = if validate_path(path).is_ok() {
+            "valid"
+        } else {
+            "rejected"
+        };
+        println!("{path}: {result}");
+    }
+}
+```
 
-An orphaned fixed-broker invocation can retain an execution fence while its
-result survives remotely. After explicit `execution::recover`, the separately
-admitted `execution::observe_broker` retrieves opaque observation bytes for the embedding host
-to verify. `destroy::run_recovering` seals and exports before deleting the exact
-fenced generation, including interrupted nonexecution invocations. Both preserve
-the original uncertainty and fence; neither grants worker execution or application
-retirement. See the bounded-storage guide for the caller's policy obligations.
+Run `cargo run --quiet` from `path-review`. You should see both decisions.
+
+```text
+src/lib.rs: valid
+../secret: rejected
+```
+
+The second path would leave the export directory. This check examines
+the name without opening either file. A valid name can still refer to
+a file outside the host's approved selection.
+
+## Verify the inputs and the plan
+
+A dependency report might omit a project. When you supply a Ladybom report,
+Ladyshell scans the host's selected files independently and compares the
+entire report, including the projects and diagnostics. In the
+[report verification test](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/tests/lock_cli.rs#L87-L158),
+removing the projects causes `lock`, `plan` and `apply` to refuse the report.
+The original lock stays intact and no sandbox state is created.
+
+For a real run, follow the [native prerequisites](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#prerequisites)
+for the checkout. The crate includes its compile-time audit assets.
+Supply the matching trusted Nickel and Nix recipes, runtime workspace and
+provider configuration separately. Keep credentials and publication
+authority on the host.
+
+Before requesting approval, retain a `state::Selection`. It records the
+directory's device and inode and a digest of the selected record. The
+host still decides whether to authorize the operation.
+
+| What the host reviews | Capture with | Use the selection with |
+| --- | --- | --- |
+| Saved plan | `app::select_plan` | `app::apply_expected` or `app::apply_broker_expected` |
+| Existing sandbox generation | `state::select_generation` | `execution::install_pinned` or `destroy::run_pinned` |
+| Interrupted broker provisioning | `destroy::select_cancellation` | `destroy::cancel_broker_pinned` |
+
+Ladyshell checks the selected plan under the lifecycle locks and records it
+in the operation journal. Retrying a completed operation verifies the
+original result and runtime. A generation selection covers every state field
+except `last_sync`, so recording export progress preserves the selection.
+Changing the sandbox, policy, source configuration, storage binding or
+continuous session invalidates it.
+
+## Keep private checks offline
+
+An approved model request can carry any text the agent sees. Keep private
+test files on the host and add them only to the
+offline verifier's copy of the edits. Keep the verdict and logs on the host
+too. See the [mission network settings](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#mission-network-access)
+and [isolated verification guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/qualification/timing/README.md).
+
+Local stop and restart can still expose timing information. Sensitive
+checks require independently verified physical separation.
+
+## Recover interrupted broker work
+
+An interrupted broker call can leave a remote result and a local block on
+further execution. After explicit `execution::recover`, the host can
+separately authorize `execution::observe_broker` to retrieve the raw
+observation for verification. `destroy::run_recovering` seals and exports
+the exact blocked generation before deletion. Both operations preserve
+the record of uncertainty. Neither authorizes further worker execution or
+retirement of the application.
+
+See the [bounded storage guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/broker-storage.md)
+for host obligations. The optional [worker contract](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/sandbox-worker.md)
+keeps application adapters and task schemas outside Ladyshell.
+
+## Upgrading from 0.2
+
+If you construct `config::Mission` directly, set `network` and `inference`.
+Use `MissionNetwork::SandboxDefault` and `None` to inherit the sandbox's network
+settings. For `config::ResolvedConfig`, use the resolver to derive `inference`
+and `offline_check_inputs` from the mission.
+
+## Version 0.3.0 guides
+
+[Usage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md) ·
+[Audits](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/audits/usage.md) ·
+[Development](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/development.md) ·
+[Published 0.3.0 source](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.0) ·
+[Archive checksum](https://crates.io/api/v1/crates/ladyshell/0.3.0)
+
+## Licenses
 
 Lady's own code uses [Apache-2.0](LICENSE). The imported
-[audit validator](src/audit/validator/LICENSE-MIT) and
-[audit methods](resources/audit/security-audit/LICENSE) retain their MIT notices.
-[Provenance](resources/audit/provenance.json) records their sources and adaptations.
-
-The optional sandbox profile uses the provider-neutral [worker contract](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/sandbox-worker.md). Application adapters live outside Ladyshell; no application-specific executable or task schema is required.
-
-[Published 0.2.0 source](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.2.0) · [Archive checksum](https://crates.io/api/v1/crates/ladyshell/0.2.0)
+[audit validator](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/crates/ladyshell/src/audit/validator/LICENSE-MIT) and
+[audit methods](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/crates/ladyshell/resources/audit/security-audit/LICENSE) retain their MIT notices.
+[Provenance](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/crates/ladyshell/resources/audit/provenance.json) records their sources and adaptations.
