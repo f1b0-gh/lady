@@ -1,9 +1,24 @@
 # Published packages
 
-Ladybom, Ladyboot and Ladyhost have independent 0.1.0 releases. Ladyshell and its CLI are at 0.2.0. Choose the guide and source tag for the tool you install.
+Ladyshell and its CLI are at 0.3.0. Both Ladybom libraries are at 0.1.2.
+The Ladybom CLI, Ladyboot and Ladyhost remain at 0.1.0. Match the source
+tag to the package version when selecting recipes and documentation.
+
+```sh
+cargo install --registry crates-io ladyshell-cli --version 0.3.0 --locked
+ladyshell list --json
+```
+
+See the [Ladyshell CLI guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/ladyshell-cli.md)
+for first-run instructions and the [Rust migration notes](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/crates/ladyshell/README.md#upgrading-from-02)
+for changes to public configuration types.
 
 | Package | Source | SHA-256 of the .crate archive |
 | --- | --- | --- |
+| [ladyshell-cli 0.3.0](https://crates.io/crates/ladyshell-cli/0.3.0) | [ladyshell-v0.3.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.0) | [`cb6f2b0e610a0c43bc17ee90a2e07780b7482ac769d4c5ccfb4a3d8c56d8b03a`](https://crates.io/api/v1/crates/ladyshell-cli/0.3.0) |
+| [ladyshell 0.3.0](https://crates.io/crates/ladyshell/0.3.0) | [ladyshell-v0.3.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.0) | [`6b632c3d83dca68f3524307cc0738456655ba533dbe3042e03fa4b4935303b52`](https://crates.io/api/v1/crates/ladyshell/0.3.0) |
+| [ladybom 0.1.2](https://crates.io/crates/ladybom/0.1.2) | [ladybom-v0.1.2](https://github.com/f1b0-gh/lady/tree/ladybom-v0.1.2) | [`671feb5a3be6bf34b90a14dd4bfe882cdf5ca8394f280884c9b5684f7dd6fc20`](https://crates.io/api/v1/crates/ladybom/0.1.2) |
+| [ladybom-graph 0.1.2](https://crates.io/crates/ladybom-graph/0.1.2) | [ladybom-v0.1.2](https://github.com/f1b0-gh/lady/tree/ladybom-v0.1.2) | [`47d9fe7acdd613a30374324db569ef228ad65cfba85cfea56334328f4084565e`](https://crates.io/api/v1/crates/ladybom-graph/0.1.2) |
 | [ladyshell-cli 0.2.0](https://crates.io/crates/ladyshell-cli/0.2.0) | [ladyshell-v0.2.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.2.0) | [`004f8ba31215c4eb97aa455961d9f9f52980bed637c9b4f6c57b7e98fb3c8217`](https://crates.io/api/v1/crates/ladyshell-cli/0.2.0) |
 | [ladyshell 0.2.0](https://crates.io/crates/ladyshell/0.2.0) | [ladyshell-v0.2.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.2.0) | [`17ad072f1c90c131fc7ce2dd9509f87610d44237d7fd1e7dcbfe91ee1c8f028d`](https://crates.io/api/v1/crates/ladyshell/0.2.0) |
 | [ladybom 0.1.0](https://crates.io/crates/ladybom/0.1.0) | [ladybom-v0.1.0](https://github.com/f1b0-gh/lady/tree/ladybom-v0.1.0) | [`90d11351c9c0c711cc7e2d20be42fe9860f9aa0d141743520e12f941ef4a629c`](https://crates.io/api/v1/crates/ladybom/0.1.0) |
