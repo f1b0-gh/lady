@@ -20,7 +20,7 @@ owners.
 | Tool | Use it to | Guide |
 | --- | --- | --- |
 | **Ladybom** | Inventory Cargo, Python, npm and Go source metadata; export SBOMs; inspect dependency graphs and supplied security advisories | [CLI](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/crates/ladybom-cli/README.md) · [Rust API](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/crates/ladybom/README.md) |
-| **Ladyshell** | Prepare authorized OpenShell environments, run tasks and retain their state and exports | [Usage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/usage.md) |
+| **Ladyshell** | Prepare authorized OpenShell environments, run tasks and retain their state and exports | [Usage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md) |
 | **Ladyboot** | Describe system needs in Nickel and build bootc OS images with Nix | [Profiles and images](https://github.com/f1b0-gh/lady/blob/ladyboot-v0.1.0/crates/ladyboot/README.md) |
 | **Ladyhost** | Keep GitHub credentials and signing keys on the host; publish and integrate reviewed Jujutsu commits | [Host workflow](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/crates/ladyhost/README.md) |
 
@@ -78,7 +78,7 @@ cargo build --workspace --locked
 ```
 
 This builds the tools as separate executables. For a first sandbox, follow the
-[Ladyshell starting path](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.2.0/docs/usage.md#first-run).
+[Ladyshell starting path](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.0/docs/usage.md#first-run).
 
 Cargo uses the published `nickel-util =0.1.0` release pinned in `Cargo.lock`.
 No sibling checkout is required. See the [build guide](docs/development.md)
