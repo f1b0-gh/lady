@@ -42,6 +42,21 @@ pub(crate) fn verify_provider(backend: &Backend, current: &Value) -> Result<()> 
     )?)
 }
 
+/// Admission precedes publication preparation and every retained dispatch.
+/// Either inference marker is enough to deny a command on inconsistent state.
+pub(crate) fn inference_only(current: &Value) -> bool {
+    current["sandbox_mode"] == "inference-only"
+        || current["desired_inputs"]["evaluated"]["config"]["sandbox"]["mode"] == "inference-only"
+}
+
+pub(crate) fn require_commands(current: &Value) -> Result<()> {
+    ensure!(
+        !inference_only(current),
+        "Inference-only workspaces forbid shell and task execution. Request an offline check instead"
+    );
+    Ok(())
+}
+
 pub fn execute(
     directory: &Path,
     arguments: &[OsString],
@@ -64,6 +79,7 @@ pub fn execute(
     let current = state::load(&lock.directory)?.ok_or_else(|| Error::InvalidInput {
         message: "State is missing; apply an environment first".into(),
     })?;
+    require_commands(&current)?;
     crate::continuous::native::admit(&current)?;
     if sync_back {
         ensure_no_pending(&lock.directory)?;
@@ -90,6 +106,7 @@ pub(crate) fn sandbox_command<S: AsRef<std::ffi::OsStr>>(
     arguments: &[S],
     timeout: u32,
 ) -> Result<std::process::Command> {
+    require_commands(current)?;
     let mut command = backend.command();
     command.args([
         "sandbox",

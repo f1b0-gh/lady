@@ -196,9 +196,15 @@ impl Backend {
                 state.get("image_profile").is_none(),
                 "Unknown execution image profile"
             );
-            if crate::config::sandbox_mode(&state["desired_inputs"]["evaluated"]["config"])?
-                == crate::config::SandboxMode::Offline
+            let desired = &state["desired_inputs"];
+            let config = &desired["evaluated"]["config"];
+            let mode = crate::config::sandbox_mode(config)?;
+            if mode == crate::config::SandboxMode::InferenceOnly
+                || desired["environment_lock"].get("network").is_some()
             {
+                policy::locked_network(desired)?;
+            }
+            if mode == crate::config::SandboxMode::Offline {
                 ensure!(
                     state["sandbox_mode"] == "offline",
                     "Offline runtime mode mismatch"
@@ -209,7 +215,27 @@ impl Backend {
                         .is_none(),
                     "Offline mode forbids providers"
                 );
-                self.validate_offline_policy(text(state, "sandbox_name")?)?;
+                let name = text(state, "sandbox_name")?;
+                if let Some(pinned) = state.get("effective_policy") {
+                    let (effective, _) =
+                        self.offline_evidence(name, Some(text(state, "policy_hash")?))?;
+                    ensure!(effective == *pinned, "Offline effective policy changed");
+                } else {
+                    self.validate_offline_policy(name)?;
+                }
+            } else if mode == crate::config::SandboxMode::InferenceOnly {
+                let provider = text(&config["sandbox"], "provider")?;
+                ensure!(
+                    state["sandbox_mode"] == "inference-only"
+                        && state["inference_provider"] == provider,
+                    "Inference runtime mode mismatch"
+                );
+                self.validate_inference_policy(
+                    text(state, "sandbox_name")?,
+                    text(state, "codex_binary")?,
+                    provider,
+                    &observed,
+                )?;
             } else {
                 ensure!(
                     state.get("sandbox_mode").is_none(),
@@ -221,25 +247,83 @@ impl Backend {
         Ok(observed)
     }
     pub fn validate_policy(&self, name: &str, binary: &str) -> Result<Value> {
-        let value: Value = serde_json::from_slice(
+        let value = crate::json::parse(
             &self.call(&["policy", "get", name, "--full", "--output", "json"])?,
         )?;
         policy::validate_effective(&value["policy"], binary)?;
         Ok(value["policy"].clone())
     }
-    pub(crate) fn validate_offline_policy(&self, name: &str) -> Result<Value> {
-        let value: Value = serde_json::from_slice(
+    pub(crate) fn validate_inference_policy(
+        &self,
+        name: &str,
+        binary: &str,
+        provider: &str,
+        observed: &Value,
+    ) -> Result<Value> {
+        let mut response = crate::json::parse(
             &self.call(&["policy", "get", name, "--full", "--output", "json"])?,
         )?;
-        policy::validate_offline_effective(&value["policy"])?;
-        self.verify_no_providers(name)?;
-        Ok(value["policy"].clone())
+        ensure!(
+            response["status"] == "effective" && response["hash"] == text(observed, "policy_hash")?,
+            "Inference policy differs from the accepted runtime policy"
+        );
+        policy::validate_inference_effective(&response["policy"], binary, provider)?;
+        self.verify_provider(provider)?;
+        self.verify_inference_provider(name, provider)?;
+        ensure!(
+            self.sandbox(name)?.as_ref() == Some(observed),
+            "Runtime changed during inference policy verification"
+        );
+        Ok(response["policy"].take())
     }
-    pub(crate) fn verify_no_providers(&self, name: &str) -> Result<()> {
-        let value: Value = serde_json::from_slice(
+
+    pub(crate) fn verify_inference_provider(&self, name: &str, provider: &str) -> Result<()> {
+        let providers = self
+            .call(&["sandbox", "provider", "list", name, "--output", "json"])
+            .and_then(|bytes| crate::json::parse(&bytes))
+            .map_err(|_| invalid("Provider discovery failed".into()))?;
+        let profile = text(&providers["providers"][0], "type")?;
+        ensure!(
+            crate::continuous::model::token(profile)
+                && providers
+                    == json!({
+                        "next_page_token":"","providers":[{"name":provider,"type":profile,
+                        "credential_keys":["CODEX_AUTH_ACCESS_TOKEN"],"config_keys":[]}]
+                    }),
+            "Expected exactly the reviewed inference credential and complete provider discovery"
+        );
+        Ok(())
+    }
+    pub(crate) fn validate_offline_policy(&self, name: &str) -> Result<Value> {
+        self.offline_evidence(name, None).map(|(policy, _)| policy)
+    }
+    pub(crate) fn offline_evidence(
+        &self,
+        name: &str,
+        admitted: Option<&str>,
+    ) -> Result<(Value, Value)> {
+        let response = crate::json::parse(
+            &self.call(&["policy", "get", name, "--full", "--output", "json"])?,
+        )?;
+        if let Some(hash) = admitted {
+            ensure!(
+                response["status"] == "effective" && response["hash"] == hash,
+                "Offline policy is pending or differs from admission"
+            );
+        }
+        policy::validate_offline_effective(&response["policy"])?;
+        let providers = self.provider_discovery(name)?;
+        Ok((response["policy"].clone(), providers))
+    }
+    fn provider_discovery(&self, name: &str) -> Result<Value> {
+        let value = crate::json::parse(
             &self.call(&["sandbox", "provider", "list", name, "--output", "json"])?,
         )?;
-        validate_no_providers(&value)
+        validate_no_providers(&value)?;
+        Ok(value)
+    }
+    pub(crate) fn verify_no_providers(&self, name: &str) -> Result<()> {
+        self.provider_discovery(name).map(|_| ())
     }
     pub fn verify_provider(&self, name: &str) -> Result<()> {
         identifier(name)?;
@@ -276,15 +360,23 @@ fn sandbox_observation(value: &Value, preparing: bool) -> Result<Value> {
     } else {
         Value::String(text(admission, "policy_hash")?.to_owned())
     };
-    Ok(
-        json!({"id":id,"phase":phase,"policy_hash":hash,"labels":value.get("labels").cloned().unwrap_or_else(||json!({}))}),
-    )
+    let mut observation = json!({"id":id,"phase":phase,"policy_hash":hash,"labels":value.get("labels").cloned().unwrap_or_else(||json!({}))});
+    if let Some(generation) = value["annotations"].get("internal.openshell.ai/runtime-generation") {
+        ensure!(
+            generation
+                .as_str()
+                .is_some_and(crate::continuous::model::token),
+            "Invalid runtime generation"
+        );
+        observation["runtime_generation"] = generation.clone();
+    }
+    Ok(observation)
 }
 fn invalid(message: String) -> Error {
     Error::InvalidInput { message }
 }
 
-fn validate_no_providers(value: &Value) -> Result<()> {
+pub(crate) fn validate_no_providers(value: &Value) -> Result<()> {
     ensure!(
         *value == json!({"providers":[],"next_page_token":""}),
         "Offline sandbox must have no providers and complete provider discovery"

@@ -108,6 +108,7 @@ pub(super) fn prepare(
     let evaluated = nickel::evaluate(args.config, args.mission, &resources)?;
     let mut receipt = selected.lock(evaluated.clone(), &resources)?;
     let source_files = sources::snapshot(&project, &evaluated.config.sources, None)?;
+    evaluated.config.verify_inference_sources(&source_files)?;
     let report = scan::scan(&project, &source_files, &evaluated.config)?;
     let (inventory, digest) = crate::deps::input::verified_report(
         &project,

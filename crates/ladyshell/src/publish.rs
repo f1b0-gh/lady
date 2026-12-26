@@ -420,9 +420,11 @@ impl Prepared {
             &export.join("manifest.json"),
             2 * 1024 * 1024,
         )?)?;
-        if let Some(current) = crate::state::load(directory)? {
-            crate::continuous::host::ensure_ready(&current)?;
-            crate::continuous::host::verify_export(&current, &manifest)?;
+        let current = crate::state::load(directory)?;
+        if let Some(current) = &current {
+            crate::continuous::host::ensure_ready(current)?;
+            crate::continuous::host::verify_export(current, &manifest)?;
+            crate::publication_checks::isolation::require_review(current, &export)?;
         }
         ensure!(
             manifest["schema_version"] == 2,
@@ -467,6 +469,9 @@ impl Prepared {
             crate::publication_checks::revalidate(&export, checks)?;
         }
         let mut receipt = json!({"schema_version":2,"phase":"acquiring","project":self.git.root,"export":export,"base":self.base,"commit":null,"remote":self.options.remote,"destination":self.destination,"reference":self.reference,"branch":self.options.branch,"expected_remote":self.expected,"confirmed":false,"signing":self.policy.as_ref().and_then(|p|p.signing.as_ref()),"checks":self.policy.as_ref().and_then(|p|p.checks.as_ref()),"policy_digests":self.policy.as_ref().map(|p| &p.digests),"checks":self.policy.as_ref().and_then(|p|p.checks.as_ref()),"local":null});
+        if let Some(binding) = current.as_ref().and_then(|state| state.get("isolation")) {
+            receipt["isolation_sha256"] = json!(crate::plan::digest(binding)?);
+        }
         let mut index_lock = IndexLock::intent(&self.git)?;
         receipt["local"] = serde_json::to_value(index_lock.record()?)?;
         crate::publication_recovery::write(directory, &receipt)?;
@@ -532,6 +537,7 @@ impl Prepared {
         if let Some(checks) = self.policy.as_ref().and_then(|p| p.checks.as_ref()) {
             crate::publication_checks::revalidate(&export, checks)?;
         }
+        crate::publication_checks::isolation::recheck(directory, &receipt)?;
         let tree = isolated.text(&["write-tree"])?;
         let commit = if paths.is_empty() {
             self.base.clone()

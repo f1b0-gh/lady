@@ -13,6 +13,19 @@ fn main() {
     } else {
         let cli = Cli::parse();
         match cli.command {
+            Command::Network(args) => {
+                use ladyshell_cli::cli::Network;
+                match args {
+                    Network::Observe { report } => ladyshell::network::observe(&report),
+                    Network::Verify { report, sha256 } => {
+                        ladyshell::network::verify(&report, &sha256)
+                    }
+                    Network::Compare { before, after } => {
+                        ladyshell::network::compare(&before, &after)
+                    }
+                }
+                .and_then(print_json)
+            }
             Command::Deps(args) => {
                 ladyshell_cli::deps_cli::run(args).map(|code| exit_status = code)
             }
@@ -55,6 +68,65 @@ fn main() {
                         .and_then(|request| ladyshell::destroy::run(&request))
                         .and_then(print_json)
                 }
+            }
+            Command::CheckRequest(args) => {
+                let reply = check_request(&args.state);
+                exit_status = i32::from(reply != b"SENT\n");
+                std::io::stdout()
+                    .lock()
+                    .write_all(reply)
+                    .map_err(Into::into)
+            }
+            Command::Isolation(args) => {
+                use ladyshell::publication_checks::isolation;
+                use ladyshell_cli::cli::Isolation;
+                match args {
+                    Isolation::Local {
+                        state,
+                        policy,
+                        window_seconds,
+                    } => isolation::local(&state, &policy, window_seconds).inspect(|report| {
+                        exit_status = i32::from(report["passed"] != true);
+                    }),
+                    Isolation::Pins { policy, private } => isolation::pins(&policy, &private),
+                    Isolation::Dispatch { state, outbox } => isolation::dispatch(&state, &outbox),
+                    Isolation::Verify {
+                        state,
+                        job,
+                        sha256,
+                        policy,
+                        private,
+                    } => isolation::verify(&state, &job, &sha256, &policy, &private),
+                    Isolation::Approve {
+                        state,
+                        evidence,
+                        sha256,
+                    } => isolation::approve(&state, &evidence, &sha256),
+                }
+                .and_then(print_json)
+            }
+            Command::CheckPending {
+                state,
+                policy,
+                firecracker,
+                sha256,
+            } => {
+                use ladyshell::check::{pending, Verifier};
+                let passed = match (
+                    policy.as_deref(),
+                    firecracker.as_deref().zip(sha256.as_deref()),
+                ) {
+                    (Some(path), None) => pending(&state, Verifier::OpenShell(path)).is_ok(),
+                    (None, Some((manifest, sha256))) => {
+                        pending(&state, Verifier::Firecracker { manifest, sha256 }).is_ok()
+                    }
+                    _ => false,
+                };
+                exit_status = i32::from(!passed);
+                std::io::stdout()
+                    .lock()
+                    .write_all(if passed { b"PASS\n" } else { b"FAIL\n" })
+                    .map_err(Into::into)
             }
             Command::Check(args) => {
                 ladyshell::check::run(&args.state).map(|code| exit_status = code)
@@ -188,6 +260,27 @@ fn main() {
     }
     std::process::exit(exit_status);
 }
+fn check_request(state: &std::path::Path) -> &'static [u8; 5] {
+    // This command exits after one reply. A writer withholding EOF may not
+    // hold the broker open or cause a partially read request to be accepted.
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let mut frame = Vec::new();
+        if std::io::stdin()
+            .lock()
+            .take(7)
+            .read_to_end(&mut frame)
+            .is_ok()
+        {
+            let _ = sender.send(frame);
+        }
+    });
+    let Ok(frame) = receiver.recv_timeout(std::time::Duration::from_secs(5)) else {
+        return b"FAIL\n";
+    };
+    ladyshell::check::request(state, &frame)
+}
+
 fn continuous(
     args: ladyshell_cli::cli::ContinuousOptions,
 ) -> ladyshell::error::Result<serde_json::Value> {
@@ -244,16 +337,19 @@ fn lock(args: ladyshell_cli::cli::Desired) -> ladyshell::error::Result<()> {
         &args.codex,
         &args.codex_code_mode_host,
     )?;
-    if args.ladybom.is_some() {
+    if args.ladybom.is_some() || evaluated.config.inference.is_some() {
         let snapshot =
             ladyshell::sources::snapshot(&args.project, &evaluated.config.sources, None)?;
-        let (_, digest) = ladyshell::deps::input::verified_report(
-            &args.project,
-            &evaluated.config.sources,
-            &snapshot,
-            args.ladybom.as_deref(),
-        )?;
-        receipt.ladybom_sha256 = digest;
+        evaluated.config.verify_inference_sources(&snapshot)?;
+        if args.ladybom.is_some() {
+            let (_, digest) = ladyshell::deps::input::verified_report(
+                &args.project,
+                &evaluated.config.sources,
+                &snapshot,
+                args.ladybom.as_deref(),
+            )?;
+            receipt.ladybom_sha256 = digest;
+        }
     }
     let path = args.lock.unwrap_or_else(|| {
         args.config
@@ -379,6 +475,13 @@ fn publication(
             export,
             policy,
         } => ladyshell::publication_checks::retained(&state, &export, &policy),
+        PublicationAction::CheckLive { state, policy } => {
+            ladyshell::publication_checks::live(&state, &policy).map_err(|source| {
+                ladyshell::error::Error::OfflineVerification {
+                    source: Box::new(source),
+                }
+            })
+        }
         PublicationAction::Status(args) => ladyshell::publication_recovery::status(&args.state),
         PublicationAction::Reconcile {
             state,

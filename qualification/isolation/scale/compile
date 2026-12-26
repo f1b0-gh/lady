@@ -1,0 +1,8 @@
+#!/bin/busybox sh
+set -eu
+for unit in GENERATOR INDEX TEST; do
+    cc1 -quiet -Wall -Werror -O2 -ffreestanding -fno-stack-protector \
+        -nostdinc -D"$unit" project/export.c -o "$unit.s"
+    as -o "$unit.o" "$unit.s"
+done
+ld -o check GENERATOR.o INDEX.o TEST.o

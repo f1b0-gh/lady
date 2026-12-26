@@ -50,6 +50,7 @@ fn observe(current: &Value, driver: &mut impl Driver, phase: &str) -> Result<Obs
 }
 fn load_inputs(lock: &StateLock) -> Result<Value> {
     let current = load(lock)?;
+    run::require_commands(&current)?;
     ensure!(
         current["snapshot_binary"] == sync::IMAGE_SNAPSHOT_BINARY,
         "Retained inventory requires the image-owned Ladyshell snapshot helper"

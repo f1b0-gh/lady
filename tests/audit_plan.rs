@@ -46,6 +46,11 @@ fn config_rejects_weak_limits_and_plan_does_not_execute_or_modify_state(
             .ok_or("blockers")?
             .iter()
             .any(|b| b["code"] == "runtime_preflight_required"));
+        assert!(value["blockers"]
+            .as_array()
+            .ok_or("blockers")?
+            .iter()
+            .any(|b| b["code"] == "network_review_required"));
         assert!(!value["blockers"].as_array().ok_or("blockers")?.is_empty());
     }
     assert_eq!(fs::read(state.join("state.json"))?, bytes);
@@ -59,5 +64,62 @@ fn config_rejects_weak_limits_and_plan_does_not_execute_or_modify_state(
         .ok_or("blockers")?
         .iter()
         .any(|b| b["code"] == "insufficient_budget"));
+    Ok(())
+}
+
+#[test]
+fn inference_audit_refuses_host_changes_outside_the_locked_review() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let project = dir.path().join("project");
+    let state = dir.path().join("state");
+    fs::create_dir_all(project.join("src"))?;
+    fs::create_dir(&state)?;
+    let path = project.join("src/file.rs");
+    let safe = b"reviewed text\n";
+    fs::write(&path, safe)?;
+    fs::write(project.join("src/other.rs"), "private")?;
+    let pins = json!({"src/file.rs":{"sha256":ladyshell::files::hash(safe),"executable":false}});
+    let config = ladyshell::config::Config::from_value(json!({
+        "schema_version":1,"name":"fixture","sources":{"include":["src"],"exclude":[]},
+        "tools":{},"missions":{"test":{"network":"inference-only",
+            "inference":{"files":pins,"check_requests":0},
+            "tools":[],"include":[],"depends_on":[],"checks":[]}},
+        "audit":audit_config(),
+        "sandbox":{"gateway":"local","workspace":"default","provider":"fixture"}
+    }))?
+    .resolve("test")?;
+    let evaluated = ladyshell::nickel::Evaluated {
+        config,
+        modules_sha256: Default::default(),
+        schema_sha256: "fixture".into(),
+        flake_lock_sha256: "fixture".into(),
+        evaluator: "fixture".into(),
+    };
+    let artifact = dir.path().join("fixture");
+    fs::write(&artifact, b"\x7fELFfixture")?;
+    let lock = ladyshell::environment_lock::create(
+        evaluated.clone(),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        &artifact,
+        &artifact,
+    )?;
+    let current = json!({"schema_version":2,"sandbox_name":"existing","sandbox_id":"id",
+        "policy_hash":"hash","codex_binary":"/bin/codex","owner":"owner","desired_hash":"hash",
+        "image_id":"image","project_snapshot":project,"build_dir":"/build",
+        "context":{"gateway":"local","workspace":"default"},
+        "desired_inputs":{"project":project,"sources":pins,"evaluated":evaluated,"environment_lock":lock}});
+    fs::write(state.join("state.json"), serde_json::to_vec(&current)?)?;
+    let plan = || ladyshell::audit::plan::make(&state, None, false);
+    assert_eq!(plan()?["inputs"]["source_snapshot"], pins);
+    let blocked = ladyshell::audit::run::execute(&state, None)?;
+    assert_eq!(blocked["target_executed"], false);
+    assert!(blocked["blockers"]
+        .as_array()
+        .ok_or("blockers")?
+        .iter()
+        .any(|b| b["code"] == "private_check_inputs"));
+    assert!(!state.join("audits").exists());
+    fs::write(path, "private")?;
+    assert!(plan().is_err());
     Ok(())
 }

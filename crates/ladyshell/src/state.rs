@@ -115,6 +115,21 @@ fn lock_file_at(parent: &File, directory: &Path, name: &str, exclusive: bool) ->
 impl StateLock {
     /// Lock an existing state without recreating a vanished directory.
     pub fn acquire_existing(directory: &Path) -> Result<Self> {
+        Self::acquire_named(directory, ".lock")
+    }
+    // A submission must never contend for the verifier's long-lived state
+    // lock. Keep this independent guard private to the submission path.
+    pub(crate) fn with_inbox(
+        directory: &Path,
+        submit: impl FnOnce(&Self) -> Result<()>,
+    ) -> Result<()> {
+        submit(&Self::acquire_named(directory, ".check-inbox.lock")?)
+    }
+    pub(crate) fn acquire_claim(directory: &Path) -> Result<Self> {
+        Self::acquire_named(directory, ".check-claim.lock")
+    }
+
+    fn acquire_named(directory: &Path, name: &str) -> Result<Self> {
         let parent = files::open_directory(directory)?;
         let meta = parent.metadata()?;
         // SAFETY: geteuid has no preconditions.
@@ -123,7 +138,7 @@ impl StateLock {
             "State directory must be owned by the current user, without group/other write access"
         );
         let lock = Self {
-            _file: lock_file_at(&parent, directory, ".lock", true)?,
+            _file: lock_file_at(&parent, directory, name, true)?,
             directory_file: parent,
             directory: files::absolute(directory)?,
         };
@@ -206,6 +221,25 @@ pub fn load(directory: &Path) -> Result<Option<Value>> {
     Ok(state)
 }
 pub(crate) fn validate(value: &Value) -> Result<()> {
+    ensure!(
+        value
+            .get("isolation")
+            .is_none_or(|record| record["phase"] == "ready"),
+        "Isolated verification was interrupted. Keep the source stopped pending host inspection"
+    );
+    validate_fields(value)
+}
+
+/// Mailbox storage never authorizes execution. In particular it must not
+/// reveal whether the host has finished a check or is waiting for cleanup.
+pub(crate) fn inbox_state(directory: &Path) -> Result<Value> {
+    let value =
+        read(&directory.join("state.json"))?.ok_or_else(|| invalid("Missing state".into()))?;
+    validate_fields(&value)?;
+    Ok(value)
+}
+
+fn validate_fields(value: &Value) -> Result<()> {
     ensure!(
         value["schema_version"] == 2,
         "Incompatible state format: use migrate-state to a new directory"

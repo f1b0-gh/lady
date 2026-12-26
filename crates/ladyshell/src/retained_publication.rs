@@ -31,6 +31,7 @@ pub fn run(directory: &Path, export: &Path, options: &Options) -> Result<Value> 
         "Export belongs to another sandbox"
     );
     crate::publication_checks::export_digest(&export)?;
+    crate::publication_checks::isolation::require_review(&current, &export)?;
     current["last_sync"] = json!(export);
     let preview = crate::checkout::run(&current, &lock.directory, false)?;
     ensure!(

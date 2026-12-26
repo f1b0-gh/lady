@@ -354,6 +354,7 @@ fn every_changed_preflight_consumes_request_without_launch() -> Result<()> {
         "claim",
         "expiry",
         "policy",
+        "inference",
         "desired",
         "image",
         "name",
@@ -390,6 +391,7 @@ fn every_changed_preflight_consumes_request_without_launch() -> Result<()> {
             "claim" => f.store.advance_claim("scope", None, 2)?,
             "expiry" => now = 100,
             "policy" => f.current["policy_hash"] = json!("other"),
+            "inference" => f.current["sandbox_mode"] = json!("inference-only"),
             "desired" => f.current["desired_hash"] = json!("other"),
             "image" => f.current["image_id"] = json!("other"),
             "name" => f.current["sandbox_name"] = json!("other"),
@@ -403,7 +405,10 @@ fn every_changed_preflight_consumes_request_without_launch() -> Result<()> {
         let r = worker_with(&f.store, &f.key, &mut f.driver, || Ok(now), no_launch)?;
         assert_eq!(r.phase, Phase::Refused, "{changed}");
         assert!(f.store.acquire_worker(&f.key).is_err());
-        if matches!(changed, "policy" | "continuous" | "image" | "name") {
+        if matches!(
+            changed,
+            "policy" | "inference" | "continuous" | "image" | "name"
+        ) {
             assert_eq!(
                 f.driver.inventories, 1,
                 "{changed} contacted a sandbox inventory with a changed state binding"
@@ -1197,5 +1202,19 @@ fn broker_upload_clock_failure_after_preflight_does_not_start_transport() -> Res
     );
     assert!(result.is_err());
     assert!(!launched.get());
+    Ok(())
+}
+
+#[test]
+fn inference_refuses_receiver_installation_before_inventory() -> Result<()> {
+    let mut f = fixture()?;
+    f.current["sandbox_mode"] = json!("inference-only");
+    files::publish_json(&f.state.join("state.json"), &f.current, true)?;
+    let receiver = f.root.path().join("another-receiver");
+    let inventories = f.driver.inventories;
+    let refused = install_with(&f.state, &receiver, Vec::new(), &mut f.driver);
+    assert!(refused.is_err_and(|e| e.to_string().contains("offline check")));
+    assert_eq!(f.driver.inventories, inventories);
+    assert!(!receiver.exists());
     Ok(())
 }

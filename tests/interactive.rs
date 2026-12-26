@@ -113,6 +113,52 @@ fn continuous_resume_uses_explicit_context_instead_of_unbound_history(
     }
     Ok(())
 }
+fn guarded_state() -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let evaluated = ladyshell::nickel::Evaluated {
+        config: ladyshell::config::Config::from_value(json!({
+            "schema_version":1,"name":"fixture","sources":{"include":[],"exclude":[]},
+            "tools":{},"missions":{"test":{"network":"inference-only",
+                "inference":{"files":{},"check_requests":1},
+                "tools":[],"include":[],"depends_on":[],"checks":[]}},
+            "sandbox":{"gateway":"local","workspace":"default","provider":"fixture"}
+        }))?
+        .resolve("test")?,
+        modules_sha256: Default::default(),
+        schema_sha256: "fixture".into(),
+        flake_lock_sha256: "fixture".into(),
+        evaluator: "fixture".into(),
+    };
+    let executable = Path::new("/usr/bin/true");
+    let receipt = ladyshell::environment_lock::create(
+        evaluated.clone(),
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        executable,
+        executable,
+    )?;
+    Ok(
+        json!({"sandbox_name":"test","codex_binary":"/usr/local/bin/codex",
+        "sandbox_mode":"inference-only","host_sources":{},
+        "desired_inputs":{"sources":{},"evaluated":evaluated,"environment_lock":receipt}}),
+    )
+}
+
+#[test]
+fn inference_handoff_requests_host_verification_instead_of_running_hooks(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let backend = Backend::new(&json!({"gateway":"local", "workspace":"default"}))?;
+    let mut state = guarded_state()?;
+    state["continuous"] = json!({"epoch":1});
+    let invoked = interactive::command(&backend, &state, Kind::Resume, Some(ACCOUNT))?;
+    let prompt = invoked
+        .get_args()
+        .last()
+        .ok_or("missing prompt")?
+        .to_string_lossy();
+    assert!(prompt.contains("offline check"));
+    assert!(!prompt.contains("run the declared checks"));
+    Ok(())
+}
+
 #[test]
 fn host_identity_reads_only_account_and_redacts_errors() -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
@@ -458,6 +504,51 @@ fn auth_accepts_versioned_openshell_reference_without_raw_credentials(
         "raw-token",
     ] {
         assert!(auth::prepare(home.path(), invalid, ACCOUNT, 1700000000).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn inference_sessions_require_the_image_guard_and_refuse_shell(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let backend = Backend::new(&json!({"gateway":"local", "workspace":"default"}))?;
+    let state = guarded_state()?;
+    assert!(interactive::command(&backend, &state, Kind::Shell, None).is_err());
+    for kind in [Kind::Chat, Kind::Resume] {
+        for field in [
+            "/host_sources",
+            "/desired_inputs/sources",
+            "/desired_inputs/evaluated/config/inference",
+            "/desired_inputs/environment_lock/configuration/config/inference",
+        ] {
+            let mut stale = state.clone();
+            *stale.pointer_mut(field).ok_or("missing field")? = json!(null);
+            assert!(
+                interactive::command(&backend, &stale, kind, Some(ACCOUNT)).is_err(),
+                "{field}"
+            );
+        }
+        let mut old = state.clone();
+        for pointer in [
+            "/desired_inputs/evaluated/config",
+            "/desired_inputs/environment_lock/configuration/config",
+        ] {
+            old.pointer_mut(pointer)
+                .and_then(serde_json::Value::as_object_mut)
+                .ok_or("config")?
+                .remove("offline_check_inputs");
+        }
+        assert!(interactive::command(&backend, &old, kind, Some(ACCOUNT)).is_err());
+        let command = interactive::command(&backend, &state, kind, Some(ACCOUNT))?;
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy())
+            .collect();
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["/bin/inference-guard", "/usr/local/bin/codex"]));
+        assert!(args.iter().any(|arg| arg.contains("shell_tool=false")));
+        assert!(!args.iter().any(|arg| arg == "danger-full-access"));
     }
     Ok(())
 }

@@ -160,6 +160,10 @@ fn apply_selected(
     expected_plan: Option<&str>,
 ) -> Result<Value> {
     crate::destroy::broker::ensure_available(directory)?;
+    let inference = (crate::config::sandbox_mode(&desired["evaluated"]["config"])?
+        == crate::config::SandboxMode::InferenceOnly)
+        .then(|| crate::policy::locked_inference(desired))
+        .transpose()?;
     let state = state::load(directory)?;
     let path = directory.join("operation.json");
     let mut operation = state::read(&path)?
@@ -306,9 +310,13 @@ fn apply_selected(
                     state["host_sources"].is_object(),
                     "Missing base sources: migration required"
                 );
-                migration = Some(
-                    json!({"base":state["host_sources"],"remote":receipt["files"],"directory":export.join("project")}),
-                );
+                // Preserve the export, including edits from an offline
+                // predecessor. A new inference image starts empty.
+                if inference.is_none() {
+                    migration = Some(
+                        json!({"base":state["host_sources"],"remote":receipt["files"],"directory":export.join("project")}),
+                    );
+                }
             }
         }
         op.build = Some(driver.build(desired, directory, migration.as_ref())?);
@@ -319,6 +327,12 @@ fn apply_selected(
         .build
         .clone()
         .ok_or_else(|| invalid("Build is missing from the journal".into()))?;
+    if inference.is_some() {
+        ensure!(
+            build["host_sources"] == json!({}),
+            "Inference builds must have an empty source inventory"
+        );
+    }
     if let Some(profile) = &storage {
         let evidence = driver.prepare_storage(
             profile,
@@ -419,7 +433,40 @@ fn apply_selected(
         op.phase = Phase::Validating;
         atomic_json(&path, &op)?;
     }
+    let started = crate::policy::observation_time()?;
     let effective = driver.validate_profile(&op.sandbox_name, &build)?;
+    if desired["environment_lock"].get("network").is_some() {
+        crate::policy::locked_network(desired)?;
+        let config = &desired["evaluated"]["config"];
+        let binary = text(&build, "codex_binary")?;
+        let requested = crate::policy::requested(config, binary)?;
+        ensure!(
+            build.get("sandbox_mode") == config["sandbox"].get("mode"),
+            "Build mode differs from the reviewed mission"
+        );
+        match crate::config::sandbox_mode(config)? {
+            crate::config::SandboxMode::Offline => {
+                crate::policy::validate_offline_effective(&effective)?
+            }
+            crate::config::SandboxMode::Provider => {
+                crate::policy::validate_effective(&effective, binary)?
+            }
+            crate::config::SandboxMode::InferenceOnly => {
+                let provider = text(&config["sandbox"], "provider")?;
+                ensure!(
+                    build["inference_provider"] == provider,
+                    "Inference provider differs from the reviewed mission"
+                );
+                crate::policy::validate_inference_effective(&effective, binary, provider)?;
+            }
+        }
+        ensure!(
+            driver.sandbox(&op.sandbox_name)?.as_ref() == Some(&observed),
+            "Sandbox changed during network admission"
+        );
+        build["network_admission"] =
+            crate::policy::admission(started, &observed, &requested, &effective)?;
+    }
     if let Some(evidence) = build.get("storage") {
         driver.verify_storage(&op.sandbox_name, evidence)?;
     }
@@ -442,6 +489,9 @@ fn apply_selected(
         .as_object_mut()
         .ok_or_else(|| invalid("Build is not an object".into()))?;
     fields.extend(json!({"schema_version":2,"context":desired["context"],"desired_hash":desired_hash,"desired_inputs":desired,"sandbox_name":op.sandbox_name,"sandbox_id":observed["id"],"policy_hash":observed["policy_hash"],"owner":op.owner,"owner_label":"ladyshell.owner","retained":retained,"sync":desired["evaluated"]["config"]["sync"],"snapshot_binary":"/usr/local/bin/ladyshell"}).as_object().ok_or_else(||invalid("Result is not an object".into()))?.clone());
+    if let Some(review) = inference {
+        crate::check::provision(&result, review.check_requests)?;
+    }
     op.result = Some(result.clone());
     op.phase = Phase::Publishing;
     atomic_json(&path, &op)?;
@@ -494,21 +544,31 @@ impl Driver for NativeDriver {
         }
         crate::config::identifier(name)?;
         text(build, "image_id")?;
-        let policy: Value = serde_json::from_slice(&crate::files::read_limited(
+        let policy = crate::json::parse(&crate::files::read_limited(
             Path::new(text(build, "policy_path")?),
             1024 * 1024,
         )?)?;
-        if crate::config::sandbox_mode(config)? == crate::config::SandboxMode::Offline {
+        let mode = crate::config::sandbox_mode(config)?;
+        ensure!(
+            policy == crate::policy::requested(config, text(build, "codex_binary")?)?,
+            "Authored policy differs from the reviewed mission"
+        );
+        if mode == crate::config::SandboxMode::Offline {
             ensure!(
                 config["sandbox"].get("provider").is_none() && build["sandbox_mode"] == "offline",
                 "Offline creation inputs differ"
             );
-            crate::policy::validate_offline_effective(&policy)?;
         } else {
-            ensure!(build.get("sandbox_mode").is_none(), "Unknown sandbox mode");
-            crate::policy::validate_effective(&policy, text(build, "codex_binary")?)?;
-            self.backend
-                .verify_provider(text(&config["sandbox"], "provider")?)?;
+            let provider = text(&config["sandbox"], "provider")?;
+            ensure!(
+                (mode == crate::config::SandboxMode::Provider
+                    && build.get("sandbox_mode").is_none())
+                    || (mode == crate::config::SandboxMode::InferenceOnly
+                        && build["sandbox_mode"] == "inference-only"
+                        && build["inference_provider"] == provider),
+                "Online creation inputs differ"
+            );
+            self.backend.verify_provider(provider)?;
         }
         Ok(())
     }
@@ -545,6 +605,17 @@ impl Driver for NativeDriver {
             broker::validate(&self.backend, name, build)
         } else if build["sandbox_mode"] == "offline" {
             self.backend.validate_offline_policy(name)
+        } else if build["sandbox_mode"] == "inference-only" {
+            let observed = self
+                .backend
+                .sandbox(name)?
+                .ok_or_else(|| invalid("Missing inference sandbox".into()))?;
+            self.backend.validate_inference_policy(
+                name,
+                text(build, "codex_binary")?,
+                text(build, "inference_provider")?,
+                &observed,
+            )
         } else {
             ensure!(build.get("sandbox_mode").is_none(), "Unknown sandbox mode");
             self.validate(name, text(build, "codex_binary")?)

@@ -62,6 +62,10 @@ Set `CARGO_BUILD_JOBS=2` when limiting build concurrency. Library checks preserv
 CLI independence; Ladyboot is checked with default features disabled by the
 boundary checker.
 
+The [Ladyshell qualification guide](../qualification/README.md) maps network,
+client, verifier and VM changes to offline regressions and opt-in live tests.
+These checkout-only fixtures use synthetic credentials and project inputs.
+
 Python helper tests use the existing hash-pinned interoperability requirements.
 Acquire them explicitly, then run the synthetic suites without live services:
 

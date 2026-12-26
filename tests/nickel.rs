@@ -127,6 +127,7 @@ fn resources_can_be_relocated_without_original_repository() -> Result<(), Box<dy
         "flake.lock",
         "build.nix",
         "image.nix",
+        "inference-guard.c",
         "dependencies.nix",
         "openssl.nix",
         "tpm2-tss.nix",
@@ -188,5 +189,27 @@ fn bounded_storage_survives_nickel_resolution() -> Result<(), Box<dyn std::error
     assert_eq!(profile.control.bytes, 65536);
     assert_eq!(profile.artifacts.inodes, 64);
     assert_eq!(profile.incoming.bytes, 262144);
+    Ok(())
+}
+
+#[test]
+fn mission_network_is_selected_after_nickel_evaluation() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let fixture = fs::read_to_string(resources().join("tests/fixtures/nickel/sandbox.ncl"))?;
+    let entry = dir.path().join("sandbox.ncl");
+    fs::write(
+        &entry,
+        format!(
+            r#"({fixture}) & {{ missions.dev.network = "inference-only", missions.dev.inference = {{ files = {{}}, check_requests = 2 }}, missions.audit.network = "offline" }}"#
+        ),
+    )?;
+    let dev = evaluate(&entry, "dev", resources())?.config;
+    assert_eq!(dev.sandbox.provider.as_deref(), Some("fixture-provider"));
+    let offline = evaluate(&entry, "audit", resources())?.config;
+    assert_eq!(
+        offline.sandbox.mode,
+        ladyshell::config::SandboxMode::Offline
+    );
+    assert!(offline.sandbox.provider.is_none());
     Ok(())
 }

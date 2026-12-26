@@ -494,3 +494,208 @@ fn offline_dependency_validation_needs_no_model_provider() -> Result {
     assert!(!fixture.no_execution());
     Ok(())
 }
+
+#[test]
+fn checks_refuse_extra_provider_access_and_duplicate_policy_keys_before_exec() -> Result {
+    for case in ["broad", "duplicate", "wrong-binding"] {
+        let fixture = Fixture::new(json!([["fixture-pass"]]))?;
+        let path = fixture.root.path().join("policy.json");
+        let mut document: Value = serde_json::from_slice(&fs::read(&path)?)?;
+        let policy = &mut document["policy"];
+        match case {
+            "broad" => {
+                policy["network_policies"]["provider"] =
+                    policy["network_policies"]["openai_codex"].clone();
+                policy["network_policies"]["provider"]["endpoints"][0]
+                    ["allow_uninspected_credentials"] = json!(true);
+            }
+            "wrong-binding" => {
+                policy["network_policies"]["openai_codex"]["endpoints"][0]["credential_binding"] =
+                    json!({"provider":"other"});
+            }
+            _ => {}
+        }
+        let bytes = if case == "duplicate" {
+            format!(r#"{{"policy":{{"version":2}},"policy":{policy}}}"#)
+        } else {
+            document.to_string()
+        };
+        fs::write(&path, bytes)?;
+        let result = fixture.command().output()?;
+        assert!(!result.status.success(), "{case}");
+        assert!(fixture.no_execution(), "{case}");
+    }
+    Ok(())
+}
+
+#[test]
+fn inference_checks_require_a_locked_route_and_one_selected_provider() -> Result {
+    let mut fixture = Fixture::new(json!([["fixture-pass"]]))?;
+    let evaluated = ladyshell::nickel::Evaluated {
+        config: ladyshell::config::Config::from_value(json!({
+            "schema_version":1,"name":"project","sources":{"include":[],"exclude":[]}, "tools":{},
+            "missions":{"dev":{"network":"inference-only","inference":{"files":{},"check_requests":1},"tools":[],"include":[],"depends_on":[],"checks":[["fixture-pass"]]}},
+            "sandbox":{"gateway":"test","workspace":"default","provider":"test-provider"}
+        }))?.resolve("dev")?,
+        modules_sha256: Default::default(), schema_sha256:"fixture".into(),
+        flake_lock_sha256:"fixture".into(), evaluator:"fixture".into(),
+    };
+    let elf = fixture.root.path().join("codex");
+    fs::write(&elf, b"\x7fELFsynthetic")?;
+    let lock = ladyshell::environment_lock::create(
+        evaluated.clone(),
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        &elf,
+        &elf,
+    )?;
+    fixture.state["sandbox_mode"] = json!("inference-only");
+    fixture.state["inference_provider"] = json!("test-provider");
+    fixture.state["desired_inputs"] =
+        json!({"sources":{},"evaluated":evaluated,"environment_lock":lock});
+    let binary = fixture.state["codex_binary"].as_str().ok_or("binary")?;
+    let reviewed = ladyshell::policy::inference_policy(binary, "test-provider")?;
+    let legacy = ladyshell::policy::native_policy(binary)?;
+    let good = json!({"providers":[{"name":"test-provider","type":"fixture",
+        "credential_keys":["CODEX_AUTH_ACCESS_TOKEN"],"config_keys":[]}],"next_page_token":""});
+    let response = json!({"status":"effective","hash":"hash","policy":reviewed});
+    let mut observation: Value =
+        serde_json::from_slice(&fs::read(fixture.root.path().join("observed.json"))?)?;
+    observation["annotations"] = json!({"internal.openshell.ai/runtime-generation":"first"});
+    fixture.write("observed.json", &observation)?;
+    fixture.save()?;
+    fixture.write("policy.json", &response)?;
+    for providers in [
+        json!({"providers":[],"next_page_token":""}),
+        json!({"providers":[{"name":"test-provider","type":"fixture",
+            "credential_keys":["CODEX_AUTH_ACCESS_TOKEN","OTHER_CREDENTIAL"],"config_keys":[]}],"next_page_token":""}),
+        json!({"providers":[{"name":"test-provider","type":"fixture",
+            "credential_keys":[],"config_keys":[]}],"next_page_token":""}),
+        json!({"providers":[{"name":"test-provider"}],"next_page_token":"next"}),
+        json!({"providers":[{"name":"wrong"}],"next_page_token":""}),
+        json!({"providers":[{"name":"test-provider"},{"name":"wrong"}],"next_page_token":""}),
+    ] {
+        fixture.write("providers.json", &providers)?;
+        assert!(!fixture.command().output()?.status.success());
+        assert!(fixture.no_execution());
+    }
+    fixture.write("providers.json", &good)?;
+    for (field, replacement) in [
+        ("policy", legacy),
+        ("status", json!("pending")),
+        ("hash", json!("wrong")),
+    ] {
+        let mut bad = response.clone();
+        bad[field] = replacement;
+        fixture.write("policy.json", &bad)?;
+        assert!(!fixture.command().output()?.status.success(), "{field}");
+        assert!(fixture.no_execution());
+    }
+    fixture.write("policy.json", &response)?;
+    let good_state = fixture.state.clone();
+    fixture.state["desired_inputs"]["environment_lock"]["network"]["provider"] = json!("wrong");
+    fixture.save()?;
+    assert!(!fixture.command().output()?.status.success());
+    assert!(fixture.no_execution());
+    fixture.state = good_state;
+    fixture.save()?;
+    // Admission alone cannot authorize running a check in the online workspace.
+    // This fixture has no sync base or disposable verifier.
+    let output = fixture.command().output()?;
+    assert!(!output.status.success(), "{output:?}");
+    assert!(fixture.no_execution());
+    assert!(output.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("fixture-pass"));
+    let plan = pruning_plan(&fixture)?;
+    let output = prune_command(&fixture, &plan).output()?;
+    assert!(!output.status.success(), "{output:?}");
+    assert!(fixture.no_execution());
+    Ok(())
+}
+
+#[test]
+fn check_request_has_one_fixed_reply_even_for_host_failures() -> Result {
+    use std::io::Write;
+    let fixture = Fixture::new(json!([["fixture-pass"]]))?;
+    for request in [
+        &b"check\n"[..],
+        b"",
+        b"check",
+        b"check\ncheck\n",
+        b"check\0\n",
+        b"check --command echo SECRET\n",
+    ] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ladyshell"));
+        command
+            .args(["check-request", "--state"])
+            .arg(fixture.root.path().join("state"));
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        child.stdin.take().ok_or("stdin")?.write_all(request)?;
+        let output = child.wait_with_output()?;
+        assert_eq!(output.stdout, b"FAIL\n", "{output:?}");
+        assert!(output.stderr.is_empty());
+        assert_eq!(output.status.code(), Some(1));
+        assert!(fixture.no_execution());
+    }
+    Ok(())
+}
+
+#[test]
+fn submission_rejects_verifier_options_and_dispatch_requires_an_explicit_backend() -> Result {
+    for flags in [
+        vec!["--policy", "host"],
+        vec!["--firecracker", "manifest", "--sha256", "digest"],
+    ] {
+        let reply = Command::new(env!("CARGO_BIN_EXE_ladyshell"))
+            .args(["check-request", "--state", "unavailable"])
+            .args(flags)
+            .output()?;
+        assert_eq!(reply.status.code(), Some(2), "{reply:?}");
+        assert!(reply.stdout.is_empty());
+    }
+    for flags in [
+        vec![],
+        vec!["--firecracker", "manifest"],
+        vec![
+            "--policy",
+            "host",
+            "--firecracker",
+            "manifest",
+            "--sha256",
+            "digest",
+        ],
+        vec!["--policy", "host", "--sha256", "digest"],
+    ] {
+        let reply = Command::new(env!("CARGO_BIN_EXE_ladyshell"))
+            .args(["check-pending", "--state", "unavailable"])
+            .args(flags)
+            .output()?;
+        assert_eq!(reply.status.code(), Some(2), "{reply:?}");
+        assert!(reply.stdout.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn inference_refuses_arbitrary_commands_before_contacting_the_gateway() -> Result {
+    for top in ["inference-only", "legacy-provider"] {
+        let mut fixture = Fixture::new(json!([]))?;
+        fixture.state["sandbox_mode"] = json!(top);
+        fixture.state["desired_inputs"]["evaluated"]["config"]["sandbox"]["mode"] =
+            json!("inference-only");
+        fixture.save()?;
+        let result = ladyshell::run::execute(
+            &fixture.root.path().join("state"),
+            &["fixture-pass".into()],
+            false,
+            10,
+            None,
+        );
+        let message = result.err().ok_or("command ran")?.to_string();
+        assert!(message.contains("offline check"), "{message}");
+    }
+    Ok(())
+}

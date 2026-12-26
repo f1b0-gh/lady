@@ -27,6 +27,8 @@ pub struct BuiltImage {
     pub archive: String,
     pub runtime_binary: String,
     pub codex_binary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inference_provider: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -54,6 +56,19 @@ const RECIPES: [&str; 11] = [
 pub fn build(current: &Value, run_dir: &Path, expected_sources: &Snapshot) -> Result<BuiltImage> {
     let desired = &current["desired_inputs"];
     let evaluated: Evaluated = serde_json::from_value(desired["evaluated"].clone())?;
+    let inference_provider = match evaluated.config.sandbox.mode {
+        crate::config::SandboxMode::Offline => {
+            return Err(invalid("Offline missions forbid agent audits"))
+        }
+        crate::config::SandboxMode::InferenceOnly => {
+            ensure!(
+                crate::policy::locked_inference(desired)?.files.is_empty(),
+                "Agent audits cannot read private check inputs"
+            );
+            Some(text(&desired["evaluated"]["config"]["sandbox"], "provider")?.to_owned())
+        }
+        crate::config::SandboxMode::Provider => None,
+    };
     let audit = evaluated
         .config
         .audit
@@ -111,6 +126,7 @@ pub fn build(current: &Value, run_dir: &Path, expected_sources: &Snapshot) -> Re
     let source = out.join("project");
     fs::create_dir(&source)?;
     let actual_sources = sources::snapshot(&project, &config.sources, Some(&source))?;
+    config.verify_inference_sources(&actual_sources)?;
     ensure!(
         &actual_sources == expected_sources,
         "Sources changed since the audit plan"
@@ -138,7 +154,8 @@ pub fn build(current: &Value, run_dir: &Path, expected_sources: &Snapshot) -> Re
         &trusted.join("crates/ladyshell/resources/audit/agent-response-schema.json"),
         1024 * 1024,
     )?;
-    for name in RECIPES {
+    let guard = inference_provider.as_ref().map(|_| "inference-guard.c");
+    for name in RECIPES.into_iter().chain(guard) {
         let data = files::read_limited(&resources.join("nix").join(name), 1024 * 1024)?;
         ensure!(
             locked.recipes_sha256.get(name) == Some(&files::hash(&data)),
@@ -240,6 +257,7 @@ pub fn build(current: &Value, run_dir: &Path, expected_sources: &Snapshot) -> Re
         archive: metadata.archive,
         runtime_binary: metadata.runtime_binary,
         codex_binary: metadata.codex_binary,
+        inference_provider,
     })
 }
 

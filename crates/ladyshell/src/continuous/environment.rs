@@ -10,6 +10,14 @@ pub fn identity(desired: &Value) -> Result<String> {
         desired["schema_version"] == 2,
         "Unsupported resolved environment"
     );
+    if crate::config::sandbox_mode(&desired["evaluated"]["config"])?
+        == crate::config::SandboxMode::InferenceOnly
+    {
+        ensure!(
+            crate::policy::locked_inference(desired)?.files.is_empty(),
+            "Continuous refresh cannot import private check inputs"
+        );
+    }
     ensure!(
         desired["dependency_scan"]["complete"] == true
             && desired["dependency_scan"]["missing"]

@@ -669,9 +669,7 @@ fn handoff_native_restack_after_feedback_continues_original_ticket() -> Result {
     // verifier or credentials are used. Publication/signature are real Git.
     put(
         &export.join("checks.json"),
-        &json!({"schema_version":1,"passed":true,
-        "snapshot_sha256":ladyshell::publication_checks::export_digest(export)?,
-        "policy_sha256":ladyshell::files::hash(&serde_json::to_vec(&policy["checks"])?)}),
+        &check_fixture(export, &policy["checks"])?,
     )?;
     let branch = restack["candidate"]["branch"].as_str().ok_or("branch")?;
     let publication = ladyshell::retained_publication::run(

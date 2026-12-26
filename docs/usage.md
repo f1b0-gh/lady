@@ -126,6 +126,248 @@ is also read to verify the supplied report against an independent source snapsho
 its effective policy before publishing state. Changed inputs require explicit
 reconciliation; existing states are never silently migrated.
 
+### Mission network access (checkout only)
+
+In the native profile, select a network policy per mission. For example,
+with `src` in `sources.include`, this mission reserves one host file for
+offline checks. The online project starts empty. The sample digest covers exactly `VALUE = 42` and a trailing LF.
+For your own file, review its contents before copying the lowercase digest
+from `sha256sum src/value.py`. Set `executable` to true if any execute bit is set.
+
+```nickel
+missions.dev = {
+  network = "inference-only",
+  inference = {
+    files = {
+      "src/value.py" = {
+        sha256 = "09cbf5ae13a643a9b023da1035c60c5018731d5d9633a86d61b19b4e3f3aa7eb",
+        executable = false,
+      },
+    },
+    check_requests = 2,
+  },
+  tools = ["python"], include = [], depends_on = [], checks = [],
+},
+missions.verify = {
+  network = "offline",
+  tools = [], include = [], depends_on = ["dev"],
+  checks = [["python", "-m", "unittest"]],
+},
+```
+
+Every inference-only mission needs its own `inference` record. Keep the
+configuration and lock under host control. Review changes to both. Use
+`files = {}` to check just the online edits. Each entry must name a
+regular file in the underlying source selection. Directories, symlinks,
+excluded paths and mismatched contents or executable bits are refused.
+Inherited source directories cannot add files to this list. In this example,
+the separate offline `verify` mission still selects all of `src`.
+
+The host checks the pins at build time and again for each live check. It
+keeps those files out of the image and combines them with the online edits
+only in a private, temporary directory for the offline verifier. Any edit
+at a pinned path, including a file/directory conflict, stops verification.
+For example, the model can propose a new module while the host keeps its
+tests private. Use a separate offline mission to edit the pinned files.
+Agent audits and continuous source refresh cannot use private check inputs.
+Inference images cannot use source-based dependency preparation.
+
+Keep secrets out of prompts, conversation history and online edits. The
+model can send anything it sees through the approved routes. Keep offline
+verdicts and completion times on the host. A model that can see them can
+test guesses about private inputs. Set `check_requests = 0` to disable requests.
+
+The selected mission sets the source workspace's network policy. For
+`inference-only`, Ladyshell runs declared checks, including inherited checks,
+in a [separate offline verifier](#offline-check-requests-checkout-only).
+An offline mission drops the configured provider and refuses
+network requests and agent audits. A mission cannot widen an offline dependency
+or an offline sandbox. The fixed broker has its own policy.
+
+| Selection | Effective scope |
+|---|---|
+| Omitted | Inherits the sandbox setting. The default `legacy-provider` grants Codex full REST access to `api.openai.com`, `auth.openai.com` and `chatgpt.com` on port 443. |
+| `offline` | Empty network grants and empty provider discovery. |
+| `inference-only` | Codex can send `GET /backend-api/wham/accounts/check`, `GET /backend-api/codex/models` and `POST /backend-api/codex/responses` to `chatgpt.com:443`. |
+
+The three inference routes are experimental. Use a host-managed static provider
+with only the `CODEX_AUTH_ACCESS_TOKEN` credential, no configuration keys and
+no additional endpoints. The policy binds the credential to the reviewed
+endpoint. OpenShell can also grant access to **child processes** of the
+listed binary. Workspace discovery can reveal account metadata. Approved
+requests can carry source text. WebSocket upgrades, analytics, plugins and
+login or refresh routes are outside this scope. Send project hooks to the
+offline verifier.
+
+In this checkout, `chat` and `resume` in inference-only workspaces require
+an image-owned Linux launcher and the reviewed static x86-64 Codex ELF.
+Image preparation checks that the launcher starts the exact Codex binary
+without network access. Chat requests disable shell tools, hooks, plugins
+and the code-mode host. Landlock allows execution of the selected Codex file only, including in
+descendants. A seccomp filter also blocks descriptor-based execution,
+anonymous executable files and process injection calls. If the launcher
+cannot install these restrictions the session fails. Tools that depend on
+running another program will be unavailable. Ladyshell refuses `shell`,
+`run` and retained task execution in this mode. Keep OpenShell gateway
+access with the host operator. Anyone who can invoke `openshell sandbox
+exec` independently can start a separate, unguarded process.
+
+To upgrade an existing inference-only workspace, preserve the old lock and
+export edits with `sync`. Add the review record and run `lock` again. Check
+`plan.inference.offline_files` for the private paths, `online_files` for an
+empty list, and `check_requests` for the request limit. Verify hashes and
+executable bits in `plan.desired.sources` and check for
+`landlock-codex-only-v1` in `plan.network.requested.interactive`.
+Replacement preserves the previous sandbox and its captured export. It
+imports no edits. Earlier images may contain the pinned files. Old locks
+cannot start guarded sessions, even when the previous pin list was empty.
+
+The [repository canary test](../qualification/egress/README.md#check-project-code-against-an-approved-destination)
+measures this distinction. The [real client test](../qualification/egress/CODEX.md)
+uses synthetic HTTPS and credentials. It does not qualify a production
+model account or a complete interactive session.
+
+Regenerate older native locks with `lock`, inspect `plan.network` for the
+provider, descendants, added and removed operations, then explicitly apply
+the reviewed plan. An unknown previous scope requires review. A changed
+environment retains the prior sandbox. Admission records the requested and
+effective policy digests, runtime generation and observation interval.
+Admission alone leaves traffic counts unknown.
+
+### Offline check requests (checkout only)
+
+For an inference-only workspace, `ladyshell check --state "$STATE_DIR"`
+captures online edits, adds the pinned host inputs and runs the declared
+commands in a fresh offline OpenShell sandbox with the same image. The verifier requires mandatory Landlock and empty network
+and provider grants. It compares file contents and executable bits before
+and after each check. Direct build output outside the project directory.
+The host retains the export of online edits without updating `last_sync`,
+changing the checkout or publishing. With private inputs, Ladyshell discards
+the combined tree and its receipts after checking. They cannot authorize
+publication of the online edits. Retained-export publication checks apply
+only to the exported files. A verifier failure stops the check.
+
+For agent requests, run a trusted controller with a fixed state directory.
+Expose only the input and reply streams of this command.
+
+```sh
+printf 'check\n' | ladyshell check-request --state "$STATE_DIR"
+```
+
+The controller accepts exactly `check`, a newline and EOF within five
+seconds. It records a signal and returns `SENT` plus a newline with exit
+status 0. A refusal returns `FAIL` plus a newline with status 1. Treat any
+other outcome as failure. The command never runs a verifier. Its reply
+cannot tell the caller whether a test passed. The Rust interface is
+[`ladyshell::check::request`](../crates/ladyshell/src/check.rs).
+
+After the interactive session ends, claim one signal on the host. The
+verifier checks the edits present **when the host claims the request**.
+Use a host-owned checks-only policy outside the checkout. For example, a
+prepared Python image can use this file.
+
+```json
+{"schema_version":1,"checks":{"commands":[["python","-B","-m","unittest"]],"timeout":60}}
+```
+
+```sh
+ladyshell check-pending --state "$STATE_DIR" --policy "$CHECKS"
+```
+
+For a prepared [nested Firecracker image](../qualification/jailer/README.md#single-use-offline-checks),
+use the independently reviewed manifest digest. This selects the check
+built into that image. It cannot fall back to OpenShell.
+
+```sh
+ladyshell check-pending --state "$STATE_DIR" \
+  --firecracker "$VM_MANIFEST" --sha256 "$REVIEWED_SHA256"
+```
+
+Only the host receives `PASS` or `FAIL` and status 0 or 1. Keep that command,
+its completion time, logs, receipts, publication commands and gateway access
+private. Schedule future sessions independently of results. An operator who
+sends a verdict back or restarts sessions only on failures can disclose
+private inputs. Ordinary dispatch leaves CPU and disk timing shared.
+The checkout offers [isolated dispatch](../qualification/timing/README.md).
+Local mode stops the online workload and its network supervisor before
+adding private files. Residual timing signals can survive the restart.
+When inputs require protection against hardware timing attacks, keep
+private checks off the source machine. Dedicated mode sends public edits
+to a separately provisioned Firecracker verifier. It requires independently
+verified physical placement and authenticated transport. Both modes require
+explicit review before publishing the frozen export.
+
+Choose `inference.check_requests` from 0 to 32. Malformed frames cost
+nothing. Each accepted submission permanently uses one credit even if
+the caller misses the reply. The host claims it before verification. An
+interruption after claiming or a failed check consumes it. A busy session
+prevents claiming. Direct `check` and `publication check-live` also require
+the inference session to end. All verifier choices share the sandbox limit.
+Restarting a client, changing policy or syncing cannot replenish it.
+
+Keep both `check-budget.json` and `check-claimed.json` in the host build
+directory. Only submissions advance the budget. Only the host reads and
+advances the claim count. Missing or invalid counters prevent dispatch.
+Restoring stale counts can replay work. Older checkouts used a single
+counter and synchronous responses. Preserve those states separately and
+provision a fresh inference sandbox to use the two-command protocol.
+
+### Require both OpenShell and Firecracker (checkout only)
+
+To make publication depend on both jobs, add `checks.appliance` to a
+host-owned policy. Replace the sample path and digest with a canonical
+manifest outside the project and state, and its independently reviewed
+SHA-256. A checks-only policy works with `check-pending --policy` too.
+
+```json
+{
+  "schema_version": 1,
+  "checks": {
+    "commands": [["python", "-B", "-m", "unittest"]],
+    "timeout": 90,
+    "appliance": {
+      "manifest": "/srv/lady/appliances/test/vm.json",
+      "sha256": "<reviewed 64-character lowercase hex digest>"
+    }
+  }
+}
+```
+
+OpenShell runs the listed commands offline. The pinned Firecracker image
+runs its own verifier on the same captured bytes and executable bits.
+Each job must pass and complete cleanup. The appliance timeout is the
+shorter of the host policy timeout and the image limit. Keep the
+generation-specific `checks-vm-*.json` beside `checks.json`. Revalidation
+requires both records and binds the VM result to the OpenShell runtime,
+command results, policy and export. A standalone `check-vm.json` never
+authorizes publication. The paired setting cannot be combined with the
+external `checks.firecracker` compute driver contract.
+
+### Review network observations (checkout only)
+
+```sh
+ladyshell network observe run.json
+ladyshell network verify run.json --sha256 "$REPORT_SHA256"
+ladyshell network compare before.json after.json
+```
+
+These commands read the [qualification report format](../qualification/egress/README.md)
+locally. Each input is limited to 4 MiB and 4,096 observations. Compare runs
+with matching missions and runtime versions. Check both image IDs, source
+revisions, intervals and coverage gaps before interpreting the results.
+Each probe name and canary digest must be unique. Comparison checks probe
+order, identity, decision, credential use and volume before interpreting
+route totals. It flags newly observed writes, destinations and fourfold
+increases in known bytes. A missing measurement stays unknown.
+
+For the OpenShell 0.1.10 Docker campaign, pass the SHA-256 printed at capture
+time and retained independently of the input file. Only `verify` checks the
+[ordered manifest](../crates/ladyshell/src/network/openshell-docker-v1.json),
+the consistency of the sandbox generations and the captured bytes. A
+`measure` probe may record either outcome. Review those outcomes separately.
+Two partial reports can agree. Neither comparison nor a checksum proves
+host authenticity. Reports never change an allowlist or a lock.
+
 ### Offline native workloads
 
 For local checks and experiments that need no model, explicitly select
@@ -184,10 +426,14 @@ ladyshell sync --state "$STATE_DIR"
 ladyshell sync --state "$STATE_DIR" --export
 ```
 
-`check` uses the checks retained by `apply`, stops at the first failure and
-preserves its exit code. An empty check list is refused. `run` passes arguments
-after `--` directly to OpenShell in `/sandbox/workspace/project`; its timeout
-is 300 seconds by default, with `--timeout` accepting 1–86400 seconds. Sessions
+`check` uses the checks retained by `apply` and stops at the first failure.
+An empty check list is refused. Offline and legacy-provider workspaces
+preserve command output and exit status. In this checkout, an inference-only
+workspace uses an offline verifier and suppresses command output.
+Only offline and legacy-provider workspaces accept `shell` and `run`.
+The latter passes arguments after `--` directly to OpenShell in
+`/sandbox/workspace/project`. Its timeout is 300 seconds by default, with
+`--timeout` accepting 1–86400 seconds. Sessions
 hold a lease that blocks environment mutation. Provider credentials remain in
 the gateway; the agent receives an opaque reference and account routing identity.
 
@@ -362,8 +608,19 @@ Example policy:
 }
 ```
 
-Checks run in a separate disposable confined verifier. Agent-editable tests alone
-are not independent acceptance criteria; select trusted assertions on the host.
+Select trusted assertions on the host. The agent can edit tests in the project.
+In this checkout, publication checks run in a fresh **offline** verifier.
+The default uses the local OpenShell Docker driver, even for an online
+source. An experimental [Firecracker gateway client](../qualification/egress/compute.md)
+uses a dedicated compute service and a privileged host observer.
+The [private VM runtime](../qualification/firecracker/README.md) exercises
+this path on local nested KVM. Prepare all
+dependencies in the image. The verifier checks the owned runtime, mandatory
+Landlock, effective policy and empty provider list before handling the export.
+The version 2 receipt binds the frozen files and modes, host checks, verifier
+generation and policy. Acceptance requires successful cleanup. Rechecking
+archives the previous receipt as `checks-<sha256>.json`. A version 1 receipt
+requires a fresh check.
 Publication binds exact changed bytes/modes, disables hooks/content filters and
 pushes the exact commit with the original remote-ref lease. Signing is required
 only when selected by policy; a required signing failure never falls back.
@@ -374,6 +631,7 @@ ladyshell publication status --state "$STATE_DIR"
 ladyshell publication reconcile --state "$STATE_DIR"
 ladyshell publication reconcile --state "$STATE_DIR" --retry
 ladyshell publication check --state "$STATE_DIR" --export "$EXPORT" --policy "$POLICY"
+ladyshell publication check-live --state "$STATE_DIR" --policy "$POLICY"
 ladyshell publication publish --state "$STATE_DIR" --export "$EXPORT" \
   --policy "$POLICY" --remote knot --branch agent/experiment --message "Publish checked work"
 ```
@@ -386,6 +644,15 @@ Every `publication` command requires `--state`. `check` requires both a retained
 `--export DIR` and `--policy FILE`. `publish` requires `--export`, `--remote`,
 `--branch` and `--message`; its `--policy` is optional. `reconcile` without flags
 observes the retained attempt; `--retry` and `--abandon` are mutually exclusive.
+
+The checkout-only `check-live` command checks a snapshot of the current
+native workspace. End an inference-only session before running it. Keep
+both arguments under host control. The command leaves `last_sync`, the
+checkout and publication state unchanged. On success the CLI returns the
+pass result and check count. On failure it returns a fixed diagnostic.
+Keep all results and completion times on the host. For agent requests use
+[the submission command](#offline-check-requests-checkout-only). A later
+change needs a fresh check.
 
 ## Managed tasks and review
 
@@ -453,7 +720,11 @@ All `review` commands except `merge-reconcile` require `--state DIR` and
 `deps prune validate --state DIR --plan FILE` runs the declared checks inside a
 verified sandbox against a Ladybom removal plan. It prints the validation receipt
 to stdout unless `--output FILE` selects a new receipt file. Exit status is 0 for
-passed checks and 2 for a completed validation whose checks failed. Use
+passed checks and 2 for a completed validation whose checks failed.
+In this checkout, inference-only validation verifies the removal plan
+against a frozen export and runs the checks offline. A successful receipt
+identifies the disposable verifier and omits output digests and diagnostics.
+An offline verification error stops validation without a success receipt. Use
 [dependency graphs](dependency-graphs.md) to analyze and plan removals first;
 [dependency preparation](dependencies.md) explains how inputs reach the sandbox.
 

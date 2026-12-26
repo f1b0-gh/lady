@@ -34,6 +34,16 @@ pub fn target_policy() -> Value {
     json!({"version":1,"landlock":{"compatibility":"hard_requirement"},"process":{"run_as_user":"10001","run_as_group":"10001"},"filesystem_policy":{"include_workdir":false,"read_only":["/nix/store","/usr","/bin","/etc","/proc","/sys/fs/cgroup","/dev/urandom","/audit/source"],"read_write":["/audit/scratch","/dev/null"]},"network_policies":{}})
 }
 pub fn agent_policy(binary: &str) -> Result<Value> {
+    Ok(agent_confinement(crate::policy::native_policy(binary)?))
+}
+
+pub fn inference_agent_policy(binary: &str, provider: &str) -> Result<Value> {
+    Ok(agent_confinement(crate::policy::inference_policy(
+        binary, provider,
+    )?))
+}
+
+fn agent_confinement(mut native: Value) -> Value {
     let mut value = target_policy();
     value["filesystem_policy"]["read_only"] = json!([
         "/nix/store",
@@ -45,16 +55,13 @@ pub fn agent_policy(binary: &str) -> Result<Value> {
         "/audit/agent-response-schema.json"
     ]);
     value["filesystem_policy"]["read_write"] = json!(["/audit/agent", "/dev/null"]);
-    value["network_policies"] = crate::policy::native_policy(binary)?["network_policies"].clone();
-    Ok(value)
+    value["network_policies"] = native["network_policies"].take();
+    value
 }
 pub fn validate_policy(actual: &Value, expected: &Value, binary: Option<&str>) -> Result<()> {
     for key in ["version", "landlock", "process", "filesystem_policy"] {
         if actual[key] != expected[key] {
-            return Err(invalid(format!(
-                "Audit policy mismatch: {key}; observed={}; expected={}",
-                actual[key], expected[key]
-            )));
+            return Err(invalid(format!("Audit policy mismatch: {key}")));
         }
     }
     if actual.as_object().is_none_or(|m| {
@@ -78,33 +85,7 @@ pub fn validate_policy(actual: &Value, expected: &Value, binary: Option<&str>) -
         }
         return Ok(());
     };
-    let rules = rules.ok_or_else(|| invalid("Missing agent network policy"))?;
-    if !rules.contains_key("openai_codex") {
-        return Err(invalid("Missing Codex rule"));
-    }
-    let endpoints = expected["network_policies"]["openai_codex"]["endpoints"]
-        .as_array()
-        .ok_or_else(|| invalid("Missing expected endpoints"))?;
-    for rule in rules.values() {
-        let bins = rule["binaries"]
-            .as_array()
-            .ok_or_else(|| invalid("Missing network identity"))?;
-        let hosts = rule["endpoints"]
-            .as_array()
-            .ok_or_else(|| invalid("Missing network endpoints"))?;
-        if bins.is_empty()
-            || hosts.is_empty()
-            || bins.iter().any(|b| *b != json!({"path":binary}))
-            || hosts.iter().any(|h| !endpoints.contains(h))
-            || rule.as_object().is_none_or(|o| {
-                o.keys()
-                    .any(|k| !["name", "binaries", "endpoints"].contains(&k.as_str()))
-            })
-        {
-            return Err(invalid("Additional network permission in the audit agent"));
-        }
-    }
-    Ok(())
+    crate::policy::validate_provider_network(actual, expected, binary)
 }
 
 pub struct NativeRuntime {
@@ -278,16 +259,17 @@ impl NativeRuntime {
         name: &str,
         policy: &Value,
         agent: bool,
-    ) -> Result<()> {
+    ) -> Result<Value> {
         let record = journal
             .data()
             .resources
             .iter()
             .find(|r| r.name == name)
             .ok_or_else(|| invalid("Sandbox not recorded in the journal"))?;
+        let started = crate::policy::observation_time()?;
         let observed = self
             .backend
-            .sandbox_identity(name)?
+            .sandbox(name)?
             .ok_or_else(|| invalid("Missing audit sandbox"))?;
         validate_sandbox_identity(&observed, record)?;
         let actual = crate::json::parse(
@@ -306,6 +288,15 @@ impl NativeRuntime {
         )?;
         if agent {
             self.backend.verify_provider(&self.provider)?;
+            if self.image.inference_provider.is_some() {
+                if actual["status"] != "effective" || actual["hash"] != observed["policy_hash"] {
+                    return Err(invalid(
+                        "Inference policy differs from the accepted audit policy",
+                    ));
+                }
+                self.backend
+                    .verify_inference_provider(name, &self.provider)?;
+            }
             let status = crate::json::parse(&self.backend.call(&[
                 "sandbox",
                 "provider",
@@ -325,8 +316,13 @@ impl NativeRuntime {
                 &self.provider,
                 &self.backend.workspace,
             )?;
+        } else {
+            self.backend.verify_no_providers(name)?;
         }
-        Ok(())
+        if self.backend.sandbox(name)?.as_ref() != Some(&observed) {
+            return Err(invalid("Audit sandbox changed during network admission"));
+        }
+        crate::policy::admission(started, &observed, policy, &actual["policy"])
     }
     fn volume(&self, journal: &mut RunJournal) -> Result<String> {
         let name = Self::name(journal, "ladyshell-audit-");
@@ -385,7 +381,14 @@ impl NativeRuntime {
         let volume = self.volume(journal)?;
         let policy = target_policy();
         let name = self.sandbox(journal, &policy, Some(&volume), false)?;
-        self.verify_sandbox(journal, &name, &policy, false)?;
+        let admission = self.verify_sandbox(journal, &name, &policy, false)?;
+        files::publish_json(
+            &journal
+                .directory()
+                .join(format!("{name}-target-admission.json")),
+            &admission,
+            false,
+        )?;
         let timeout = timeout.saturating_sub(started.elapsed());
         if timeout.as_secs() == 0 {
             return Err(invalid("Time budget exhausted before target execution"));
@@ -429,10 +432,23 @@ impl NativeRuntime {
     ) -> Result<(agent::AgentResponse, Vec<u8>)> {
         let started = Instant::now();
         crate::config::identifier(id)?;
+        let policy = match &self.image.inference_provider {
+            Some(provider) if provider == &self.provider => {
+                inference_agent_policy(&self.image.codex_binary, provider)?
+            }
+            Some(_) => return Err(invalid("Audit inference provider differs from the lock")),
+            None => agent_policy(&self.image.codex_binary)?,
+        };
         let volume = self.volume(journal)?;
-        let policy = agent_policy(&self.image.codex_binary)?;
         let name = self.sandbox(journal, &policy, Some(&volume), true)?;
-        self.verify_sandbox(journal, &name, &policy, true)?;
+        let admission = self.verify_sandbox(journal, &name, &policy, true)?;
+        files::publish_json(
+            &journal
+                .directory()
+                .join(format!("{name}-agent-admission.json")),
+            &admission,
+            false,
+        )?;
         let timeout = timeout.saturating_sub(started.elapsed());
         if timeout.as_secs() == 0 {
             return Err(invalid("Time budget exhausted before model invocation"));

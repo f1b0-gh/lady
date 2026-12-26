@@ -15,6 +15,12 @@ pub struct Cli {
 }
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Review network observations offline. These commands grant no permissions.
+    #[command(
+        subcommand,
+        after_help = "Examples:\n  ladyshell network observe run.json\n  ladyshell network compare before.json after.json"
+    )]
+    Network(Network),
     /// Validate dependency changes inside verified sandboxes.
     #[command(
         after_help = "Examples:\n  ladyshell deps prune validate --state /path/to/state --plan /path/to/plan.json"
@@ -81,9 +87,38 @@ pub enum Command {
     /// Inspect retained state and current sandbox status.
     #[command(after_help = "Examples:\n  ladyshell status --state /path/to/state")]
     Status(ExistingOptions),
-    /// Run the checks declared by the retained mission inside the verified sandbox.
+    /// Run declared checks. Inference-only missions use a separate offline verifier.
     #[command(after_help = "Examples:\n  ladyshell check --state /path/to/state")]
     Check(ExistingOptions),
+    /// Queue a check signal without running a verifier or returning its result.
+    #[command(
+        after_help = "Examples:\n  printf 'check\\n' | ladyshell check-request --state /path/to/state"
+    )]
+    CheckRequest(ExistingOptions),
+    /// Host-only isolation and review of queued checks.
+    #[command(subcommand)]
+    Isolation(Isolation),
+    /// Host only. Claim one queued signal and check the current workspace.
+    #[command(
+        after_help = "Examples:\n  ladyshell check-pending --state /path/to/state --policy /path/to/checks.json\n  ladyshell check-pending --state /path/to/state --firecracker /path/to/vm.json --sha256 REVIEWED_DIGEST"
+    )]
+    CheckPending {
+        #[arg(long)]
+        state: PathBuf,
+        /// Host-owned checks-only policy for a disposable offline OpenShell sandbox.
+        #[arg(
+            long,
+            required_unless_present = "firecracker",
+            conflicts_with = "firecracker"
+        )]
+        policy: Option<PathBuf>,
+        /// Host-owned manifest of a pinned nested Firecracker verifier.
+        #[arg(long, requires = "sha256")]
+        firecracker: Option<PathBuf>,
+        /// Independently reviewed SHA-256 of the entire Firecracker manifest.
+        #[arg(long, requires = "firecracker", conflicts_with = "policy")]
+        sha256: Option<String>,
+    },
     /// Export sandbox changes and reconcile them with the host checkout.
     #[command(after_help = "Examples:\n  ladyshell sync --state /path/to/state --dry-run")]
     Sync(SyncArgsOptions),
@@ -443,6 +478,16 @@ pub enum PublicationAction {
         #[arg(long)]
         policy: PathBuf,
     },
+    /// Freeze current work and run host-selected checks in a fresh offline sandbox.
+    #[command(
+        after_help = "Examples:\n  ladyshell publication check-live --state /path/to/state --policy /path/to/policy.json"
+    )]
+    CheckLive {
+        #[arg(long)]
+        state: PathBuf,
+        #[arg(long)]
+        policy: PathBuf,
+    },
     /// Recover a retained attempt, optionally retrying or abandoning it.
     #[command(after_help = "Examples:\n  ladyshell publication reconcile --state /path/to/state")]
     Reconcile {
@@ -703,5 +748,71 @@ pub enum StackAction {
         state: PathBuf,
         #[arg(long)]
         onto: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Network {
+    /// Summarize bounded metadata from a network observation report.
+    Observe { report: PathBuf },
+    /// Check the full Docker v1 probe sequence and an independently retained report digest.
+    Verify {
+        report: PathBuf,
+        #[arg(long)]
+        sha256: String,
+    },
+    /// Compare reports from the same missions and runtime versions.
+    Compare { before: PathBuf, after: PathBuf },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Isolation {
+    /// Stop the online runtime, check privately, then restart on a fixed schedule.
+    Local {
+        #[arg(long)]
+        state: PathBuf,
+        #[arg(long)]
+        policy: PathBuf,
+        /// Restart period in seconds, including verifier setup and removal.
+        #[arg(long)]
+        window_seconds: u32,
+    },
+    /// Measure a dedicated verifier's private inventory and gateway policy.
+    Pins {
+        #[arg(long)]
+        policy: PathBuf,
+        #[arg(long)]
+        private: PathBuf,
+    },
+    /// Stage only public edits for an independently scheduled verifier.
+    Dispatch {
+        #[arg(long)]
+        state: PathBuf,
+        #[arg(long)]
+        outbox: PathBuf,
+    },
+    /// Consume one authenticated job on the reserved physical verifier.
+    Verify {
+        #[arg(long)]
+        state: PathBuf,
+        #[arg(long)]
+        job: PathBuf,
+        /// SHA-256 of ticket.json obtained through the trusted host channel.
+        #[arg(long)]
+        sha256: String,
+        #[arg(long)]
+        policy: PathBuf,
+        #[arg(long)]
+        private: PathBuf,
+    },
+    /// Record explicit human review without applying edits or publishing.
+    Approve {
+        #[arg(long)]
+        state: PathBuf,
+        #[arg(long)]
+        evidence: PathBuf,
+        /// SHA-256 of the host-authenticated evidence reviewed by the operator.
+        #[arg(long)]
+        sha256: String,
     },
 }

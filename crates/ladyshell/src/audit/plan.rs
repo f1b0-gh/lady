@@ -27,6 +27,19 @@ pub fn make(directory: &Path, profile: Option<Profile>, run_requested: bool) -> 
             .clone(),
     )?;
     let all = sources::snapshot(&project, &spec, None)?;
+    let mut blockers = Vec::new();
+    if crate::config::sandbox_mode(&desired["evaluated"]["config"])?
+        == crate::config::SandboxMode::InferenceOnly
+    {
+        check(
+            crate::policy::locked_inference(desired)?.files == all,
+            "Audit sources differ from the approved inference files",
+        )?;
+        if !all.is_empty() {
+            blockers.push(json!({"code":"private_check_inputs",
+                "detail":"Agent audits cannot read private check inputs"}));
+        }
+    }
     let selected: sources::Snapshot = all
         .clone()
         .into_iter()
@@ -41,7 +54,6 @@ pub fn make(directory: &Path, profile: Option<Profile>, run_requested: bool) -> 
                     .any(|p| path == p || path.starts_with(&format!("{p}/")))
         })
         .collect();
-    let mut blockers = Vec::new();
     if selected.is_empty() {
         blockers.push(
             json!({"code":"empty_scope","detail":"No files selected from the authorized sources"}),
@@ -59,7 +71,16 @@ pub fn make(directory: &Path, profile: Option<Profile>, run_requested: bool) -> 
     {
         blockers.push(json!({"code":"native_state_incomplete","detail":"Incomplete locked native state; explicit lock and apply required"}));
     }
-    let inputs = json!({"config":config,"sources":selected,"source_snapshot":all,"state_sha256":crate::plan::digest(&current)?,"method_sha256":files::hash(include_bytes!("../../resources/audit/provenance.json"))});
+    let network = match crate::policy::locked_network(desired) {
+        Ok(network) if network["provider"].is_string() => network,
+        _ => {
+            blockers.push(json!({"code":"network_review_required","detail":"Agent audits need a reviewed provider profile. Run lock, plan and apply explicitly."}));
+            Value::Null
+        }
+    };
+    let inputs = json!({"config":config,"sources":selected,"source_snapshot":all,
+        "network":{"agent":network,"target":"offline"},
+        "state_sha256":crate::plan::digest(&current)?,"method_sha256":files::hash(include_bytes!("../../resources/audit/provenance.json"))});
     Ok(
         json!({"schema_version":1,"operation":if run_requested {"run"} else {"plan"},"blocked":true,"target_executed":false,"plan_sha256":crate::plan::digest(&inputs)?,"inputs":inputs,"budget_reserve":{"recon":4,"hunter":1,"critic":1,"verifier_minimum":1},"blockers":blockers}),
     )

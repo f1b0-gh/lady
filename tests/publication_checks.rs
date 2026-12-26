@@ -10,12 +10,11 @@ struct Verifier {
     mutate: bool,
     fail: bool,
     deleted: bool,
+    identity: Value,
 }
 impl Driver for Verifier {
     fn create(&mut self, _: &Value, _: &Path) -> Result<Value> {
-        Ok(
-            json!({"sandbox_name":"verifier","sandbox_id":"separate","image_id":"sha256:test","policy_hash":"verified"}),
-        )
+        Ok(self.identity.clone())
     }
     fn install(&mut self, source: &Path) -> Result<()> {
         std::fs::copy(source.join("code.py"), self.root.path().join("code.py"))?;
@@ -41,10 +40,23 @@ impl Driver for Verifier {
         Ok(())
     }
 }
+fn offline_identity() -> Value {
+    json!({"sandbox_name":"verifier","sandbox_id":"separate","image_id":"sha256:test",
+           "policy_hash":"verified","runtime_generation":"boot-1","owner":"ours",
+           "sandbox_mode":"offline","effective_policy":ladyshell::policy::offline_policy(),
+           "provider_discovery":{"providers":[],"next_page_token":""}})
+}
+
 fn exercise(
     mutate: bool,
     fail: bool,
 ) -> std::result::Result<(bool, bool, Value), Box<dyn std::error::Error>> {
+    exercise_identity(mutate, fail, offline_identity())
+}
+
+type TestResult<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn exercise_identity(mutate: bool, fail: bool, identity: Value) -> TestResult<(bool, bool, Value)> {
     let d = tempfile::tempdir()?;
     let export = d.path().join("export");
     std::fs::create_dir_all(export.join("project"))?;
@@ -68,11 +80,14 @@ fn exercise(
         mutate,
         fail,
         deleted: false,
+        identity,
     };
     let policy = CheckPolicy {
         commands: vec![vec!["python3".into(), "-m".into(), "unittest".into()]],
         timeout: 30,
     };
+    let old = br#"{"schema_version":1,"passed":true}"#;
+    std::fs::write(export.join("checks.json"), old)?;
     let result = publication_checks::verify_with(
         &json!({"sandbox_id":"agent"}),
         d.path(),
@@ -81,6 +96,39 @@ fn exercise(
         &mut driver,
     );
     let receipt: Value = serde_json::from_slice(&std::fs::read(export.join("checks.json"))?)?;
+    if result.is_ok() {
+        let config = serde_json::to_value(&policy)?;
+        publication_checks::revalidate(&export, &config)?;
+        for (field, value) in [
+            ("/schema_version", json!(1)),
+            ("/cleanup_confirmed", json!(false)),
+            ("/verifier/sandbox_mode", json!("provider")),
+            ("/verifier/runtime_generation", json!("boot-2")),
+            (
+                "/verifier/provider_discovery/next_page_token",
+                json!("more"),
+            ),
+            (
+                "/verifier/effective_policy/network_policies",
+                json!({"extra":{}}),
+            ),
+            ("/effective_policy_sha256", json!("0".repeat(64))),
+            ("/results/0/exit_code", json!(1)),
+            ("/results", json!([])),
+        ] {
+            let mut changed = receipt.clone();
+            *changed
+                .pointer_mut(field)
+                .ok_or_else(|| format!("missing {field}"))? = value;
+            std::fs::write(export.join("checks.json"), serde_json::to_vec(&changed)?)?;
+            assert!(
+                publication_checks::revalidate(&export, &config).is_err(),
+                "{field}"
+            );
+        }
+        let history = export.join(format!("checks-{}.json", ladyshell::files::hash(old)));
+        assert_eq!(std::fs::read(history)?, old);
+    }
     Ok((result.is_ok(), driver.deleted, receipt))
 }
 #[test]
@@ -101,6 +149,7 @@ fn provisioning_state_refuses_verifier_before_effects(
         root: tempfile::tempdir()?,
         mutate: false,
         fail: false,
+        identity: offline_identity(),
         deleted: false,
     };
     let policy = CheckPolicy {
@@ -214,3 +263,97 @@ fn cleanup_recovers_create_intent_but_refuses_an_active_session(
     assert_eq!(driver.removed, 1);
     Ok(())
 }
+
+#[test]
+fn refuses_incomplete_or_online_verifier_before_installing_source() -> TestResult {
+    for (field, value) in [
+        ("sandbox_mode", json!("provider")),
+        ("runtime_generation", json!("")),
+        (
+            "provider_discovery",
+            json!({"providers":[{"name":"unexpected"}],"next_page_token":""}),
+        ),
+        (
+            "provider_discovery",
+            json!({"providers":[],"next_page_token":"more"}),
+        ),
+        ("provider_discovery", Value::Null),
+        ("effective_policy", json!({})),
+    ] {
+        let mut identity = offline_identity();
+        identity[field] = value;
+        let (passed, deleted, receipt) = exercise_identity(false, false, identity)?;
+        assert!(!passed && deleted, "{field}");
+        assert_eq!(receipt["results"], json!([]));
+    }
+    let mut identity = offline_identity();
+    identity["effective_policy"]["network_policies"] = json!({"inference":{}});
+    assert!(!exercise_identity(false, false, identity)?.0);
+    Ok(())
+}
+
+/// Only run with a prepared synthetic Ladyshell image. The source environment
+/// is represented by host metadata. No model or real provider is contacted.
+#[test]
+#[ignore = "requires an explicitly selected local OpenShell Docker gateway and image"]
+fn live_frozen_export_from_both_modes() -> TestResult {
+    let image = std::env::var("LADYSHELL_TEST_IMAGE")?;
+    let gateway = std::env::var("LADYSHELL_TEST_GATEWAY")?;
+    let directory = tempfile::tempdir()?;
+    let export = directory.path().join("export");
+    std::fs::create_dir_all(export.join("project"))?;
+    std::fs::write(export.join("project/sample"), b"frozen\n")?;
+    let entry = json!({"executable":false,"sha256":ladyshell::files::hash(b"frozen\n")});
+    std::fs::write(
+        export.join("manifest.json"),
+        serde_json::to_vec(&json!({"schema_version":2,"files":{"sample":entry}}))?,
+    )?;
+    let checks = json!({"commands":[["/bin/grep","-qx","frozen","sample"]],"timeout":30});
+    let mut origin = json!({"context":{"gateway":gateway,"workspace":"default"},
+        "image_id":image,"sandbox_id":"synthetic-origin",
+        "desired_inputs":{"evaluated":{"config":{"sandbox":{"provider":"unused"}}}}});
+    for mode in ["online", "offline"] {
+        if mode == "offline" {
+            origin["sandbox_mode"] = json!("offline");
+            origin["desired_inputs"]["evaluated"]["config"]["sandbox"] = json!({"mode":"offline"});
+        }
+        let receipt = publication_checks::verify(&origin, directory.path(), &export, &checks)?;
+        publication_checks::revalidate(&export, &checks)?;
+        assert_eq!(receipt["verifier"]["sandbox_mode"], "offline");
+        assert_eq!(
+            receipt["verifier"]["provider_discovery"],
+            json!({"providers":[],"next_page_token":""})
+        );
+        assert_eq!(receipt["cleanup_confirmed"], true);
+        println!("{}", json!({"source_mode":mode,"receipt":receipt}));
+    }
+    Ok(())
+}
+
+#[test]
+fn live_feedback_refusal_never_returns_untrusted_arguments_or_diagnostics() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_ladyshell"))
+        .env_clear()
+        .args(["publication", "check-live", "--state"])
+        .arg(dir.path())
+        .arg("--policy")
+        .arg(dir.path().join("SECRET"))
+        .output()?;
+    assert!(!result.status.success());
+    assert_eq!(
+        String::from_utf8(result.stderr)?,
+        "Error: Offline verification did not complete successfully. Inspect the host state.\n"
+    );
+    assert!(result.stdout.is_empty());
+    Ok(())
+}
+
+#[path = "publication_checks/split.rs"]
+mod split;
+
+#[path = "publication_checks/firecracker.rs"]
+mod firecracker;
+
+#[path = "publication_checks/lab.rs"]
+mod lab;

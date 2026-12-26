@@ -170,7 +170,7 @@ pub fn reconcile(directory: &Path, retry: bool, abandon: bool) -> Result<Value> 
     }
     ensure!(receipt["schema_version"] == 2, "Legacy receipt lacks a pinned destination; inspect and explicitly abandon it, never retry automatically");
     let observed = observe(&receipt)?;
-    if let Err(error) = authorize(&receipt) {
+    if let Err(error) = authorize(directory, &receipt) {
         if observed["remote_status"] == "commit" {
             let mut historical = observed;
             historical["current_authorization"] = json!("rejected");
@@ -240,7 +240,8 @@ fn not_found(error: &Error) -> bool {
     }
 }
 
-fn authorize(receipt: &Value) -> Result<()> {
+fn authorize(directory: &Path, receipt: &Value) -> Result<()> {
+    crate::publication_checks::isolation::recheck(directory, receipt)?;
     if !receipt["policy_digests"].is_null() {
         let digests: std::collections::BTreeMap<std::path::PathBuf, String> =
             serde_json::from_value(receipt["policy_digests"].clone())?;
