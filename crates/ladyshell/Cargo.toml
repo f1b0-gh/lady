@@ -2,7 +2,7 @@
 publish = ["kellnr", "crates-io"]
 license = "Apache-2.0 AND MIT"
 name = "ladyshell"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 description = "Authorize and execute controlled OpenShell environments with retained audit evidence"
 repository = "https://github.com/f1b0-gh/lady"
@@ -11,13 +11,13 @@ include = ["Cargo.toml", "README.md", "LICENSE", "src/**", "resources/**", "test
 
 [dependencies]
 rusqlite = { version = "=0.41.1", default-features = false, features = ["bundled"] }
-ladybom = { version = "=0.1.1", path = "../ladybom", default-features = false }
+ladybom.workspace = true
 nickel-util.workspace = true
 unicode-normalization.workspace = true
 ryu-js.workspace = true
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json.workspace = true
 sha2.workspace = true
 tempfile = "3"
 libc = "0.2"

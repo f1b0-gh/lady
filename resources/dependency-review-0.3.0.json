@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "checked_at": "2026-12-26T10:12:51.444611+00:00",
+  "source": "https://api.osv.dev/v1/querybatch",
+  "input": {
+    "path": "Cargo.lock",
+    "sha256": "16386fe9075afa2e5255a38d5632607b438e102a6993bc1f61e018effe1bead6"
+  },
+  "reference": {
+    "revision": "0e1854f8bc05896b2db2f9c9017bf575a54af765",
+    "lock_sha256": "0fd3a13bc83c2e9d1ff3f61b0389e53e7fd7f80e060b46cc6d686f89f6543991",
+    "query_sha256": "b7395a624734ad7b3799e632eaf90a21ed709606fe6eec47232aea1c9a30efe4",
+    "response_sha256": "98f02dd2d8c6feaaf556e715539611e927a45383804c8035381cb3d2d501127c"
+  },
+  "scope": "Every crates.io identity in the workspace lock across platforms, features and dependency kinds. No suppressions. Excludes deployment images, external tools and local crates.",
+  "tools": [
+    "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "Python 3.12.3"
+  ],
+  "package_versions_queried": 291,
+  "query_sha256": "5347d8e188351d585435d688864f2bb230bea76daae1a8d2b9afee7ed22f0e05",
+  "response_sha256": "879efb594bbd92f61879630e5f71a1c5d30d03f70264ec03ff70f3955917dfaf",
+  "added_identities": [
+    [
+      "cookie",
+      "0.18.4",
+      "registry+https://github.com/rust-lang/crates.io-index",
+      "6d1051564d50bd034562c2205b1757823903e6bdf5f9cc4b0bb1d3d757889010"
+    ],
+    [
+      "ladybom",
+      "0.1.2",
+      null,
+      null
+    ],
+    [
+      "ladybom-graph",
+      "0.1.2",
+      null,
+      null
+    ],
+    [
+      "ladyshell",
+      "0.3.0",
+      null,
+      null
+    ],
+    [
+      "ladyshell-cli",
+      "0.3.0",
+      null,
+      null
+    ],
+    [
+      "pin-project-lite",
+      "0.2.19",
+      "registry+https://github.com/rust-lang/crates.io-index",
+      "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+    ],
+    [
+      "serde_json",
+      "1.0.157",
+      "registry+https://github.com/rust-lang/crates.io-index",
+      "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+    ]
+  ],
+  "removed_identities": [
+    [
+      "cookie",
+      "0.18.2",
+      "registry+https://github.com/rust-lang/crates.io-index",
+      "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87"
+    ],
+    [
+      "ladybom",
+      "0.1.1",
+      null,
+      null
+    ],
+    [
+      "ladybom-graph",
+      "0.1.1",
+      null,
+      null
+    ],
+    [
+      "ladyshell",
+      "0.2.1",
+      null,
+      null
+    ],
+    [
+      "ladyshell-cli",
+      "0.2.1",
+      null,
+      null
+    ],
+    [
+      "pin-project-lite",
+      "0.2.17",
+      "registry+https://github.com/rust-lang/crates.io-index",
+      "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+    ],
+    [
+      "serde_json",
+      "1.0.154",
+      "registry+https://github.com/rust-lang/crates.io-index",
+      "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+    ]
+  ],
+  "findings": [
+    {
+      "name": "chrono",
+      "version": "0.4.45",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0543",
+          "modified": "2026-11-17T10:15:02.344223Z"
+        }
+      ]
+    }
+  ],
+  "native": {
+    "component": "SQLite 3.54.1 bundled by libsqlite3-sys 0.39.1 via rusqlite 0.41.1",
+    "scope": "Bundled SQLite in Ladyshell. The SQLite project lists fixes through 3.54.0. The NVD product query also returns CVE-2022-31631 for PHP PDO, absent from these crates.",
+    "sources": [
+      {
+        "url": "https://sqlite.org/cves.html",
+        "sha256": "984b20d0b60d8816610e505712e5d1dd4621154c331ccde1dc08012ae63a6621"
+      },
+      {
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cpeName=cpe:2.3:a:sqlite:sqlite:3.54.1:*:*:*:*:*:*:*",
+        "sha256": "dfe9a8b1e94392f7def2e7d3f980fbf87c7816e236a88f178fd0f32c1b35e5ff"
+      }
+    ]
+  }
+}

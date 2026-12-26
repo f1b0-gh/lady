@@ -2,7 +2,7 @@
 publish = ["kellnr", "crates-io"]
 license = "Apache-2.0"
 name = "ladybom"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Build static dependency inventories and CycloneDX SBOMs from source metadata"
 repository = "https://github.com/f1b0-gh/lady"

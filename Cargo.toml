@@ -7,7 +7,7 @@ publish = ["kellnr", "crates-io"]
 license = "Apache-2.0 AND MIT"
 name = "ladyshell-cli"
 default-run = "ladyshell"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 description = "Run authorized OpenShell tasks and retain their execution evidence"
 repository = "https://github.com/f1b0-gh/lady"
@@ -23,9 +23,9 @@ name = "audit-validator"
 path = "src/bin/audit-validator.rs"
 
 [dependencies]
-ladyshell = { version = "=0.2.1", path = "crates/ladyshell" }
+ladyshell = { version = "=0.3.0", path = "crates/ladyshell" }
 clap = { version = "4", features = ["derive"] }
-serde_json = "1"
+serde_json.workspace = true
 
 [dev-dependencies]
 ladybom.workspace = true
@@ -53,15 +53,15 @@ sha2 = "0.10"
 jjpr = "=0.45.1"
 anyhow = "=1.0.104"
 serde = "=1.0.230"
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 # Keep the standalone Unicode table selection in Cargo.lock. Embedding hosts
 # may select a compatible patch; their lock and validator tests own that choice.
 unicode-normalization = "0.1.25"
 ryu-js = "1.0"
 
-ladybom = { version = "=0.1.1", path = "crates/ladybom", default-features = false }
-ladybom-graph = { version = "=0.1.1", path = "crates/ladybom-graph" }
+ladybom = { version = "=0.1.2", path = "crates/ladybom", default-features = false }
+ladybom-graph = { version = "=0.1.2", path = "crates/ladybom-graph" }
 time = { version = "0.3", features = ["formatting", "parsing"] }
 packageurl = "0.6"
 semver = "1"
