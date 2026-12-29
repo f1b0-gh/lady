@@ -15,7 +15,7 @@ fn seed(root: &Path, name: &str) -> std::result::Result<PathBuf, Box<dyn std::er
     let binary = "/nix/store/00000000000000000000000000000000-ladyshell-codex/bin/codex";
     atomic_json(
         &dir.join("state.json"),
-        &json!({"schema_version":2,"sandbox_name":name,"sandbox_id":format!("id-{name}"),"policy_hash":"hash","codex_binary":binary,"owner":"owner","desired_hash":"desired","image_id":"image","project_snapshot":project,"desired_inputs":{"project":project},"build_dir":"build","context":{"gateway":"test","workspace":"default"},"host_sources":{},"sync":{"destination":"exports"}}),
+        &json!({"schema_version":2,"sandbox_name":name,"sandbox_id":format!("id-{name}"),"policy_hash":"hash","codex_binary":binary,"owner":"owner","desired_hash":"desired","image_id":"image","project_snapshot":project,"sandbox_mode":"provider","desired_inputs":{"project":project,"evaluated":{"config":{"sandbox":{"mode":"provider","provider":"fixture"}}}},"build_dir":"build","context":{"gateway":"test","workspace":"default"},"host_sources":{},"sync":{"destination":"exports"}}),
     )?;
     associations::register_at(&root.join("xdg/ladyshell/associations"), &dir)?;
     atomic_json(

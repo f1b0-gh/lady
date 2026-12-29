@@ -5,7 +5,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn config() -> serde_json::Value {
     json!({"schema_version":1,"name":"broker","sources":{"include":[],"exclude":[]},
         "tools":{},"missions":{"dev":{"tools":[],"include":[],"depends_on":[],"checks":[]}},
-        "sandbox":{"gateway":"g","workspace":"w"},
+        "sandbox":{"mode":"offline","gateway":"g","workspace":"w"},
         "image":{"backend":"nix","profile":"openshell-worker-v1","platform":"x86_64-linux"},
         "storage":{"control":{"bytes":65536,"inodes":32},
             "artifacts":{"bytes":262144,"inodes":64},"incoming":{"bytes":262144,"inodes":64}}})
@@ -37,8 +37,10 @@ fn fixed_broker_profile_requires_caps_and_refuses_provider_tools_and_extra_permi
     changed = config.clone();
     changed["dependencies"] = json!({"projects":["Cargo.toml"],"allowed_hosts":["crates.io"]});
     assert!(Config::from_value(changed).is_err());
-    // Existing native configurations still require a provider.
     changed = config;
+    changed["sandbox"]["mode"] = json!("provider");
+    assert!(Config::from_value(changed.clone()).is_err());
+    // Native provider mode requires an explicit provider.
     changed["image"]["profile"] = json!("openshell-native");
     assert!(Config::from_value(changed).is_err());
     Ok(())

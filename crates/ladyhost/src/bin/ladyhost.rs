@@ -15,8 +15,8 @@ use std::{
 const HELP: &str = r#"ladyhost — configure a GitHub project without a coding agent
 
   ladyhost init --repo OWNER/REPO --app-name SLUG --workspace PATH
-      --target BRANCH --check '["program","arg"]' --state PRIVATE_PATH [--apply]
-  ladyhost init --spec FILE --state PRIVATE_PATH [--apply]
+      --target BRANCH --check '["program","arg"]' --state PRIVATE_PATH [--apply --ack-external-verifier]
+  ladyhost init --spec FILE --state PRIVATE_PATH [--apply --ack-external-verifier]
   ladyhost init --state PRIVATE_PATH --apply             Resume
   ladyhost doctor --state PRIVATE_PATH
   ladyhost doctor --config FILE --integration FILE [--workflow FILE]
@@ -24,8 +24,11 @@ const HELP: &str = r#"ladyhost — configure a GitHub project without a coding a
   ladyhost review-conflict --config FILE --candidate FULL_OID [--render]
   ladyhost help <command>                       Command usage and examples
 
-Init shows a plan unless --apply is present. Owner authorization and App creation
-open GitHub browser steps. Install the App on only the selected repository, then
+Init shows a plan unless --apply is present. Before applying a new setup, arrange
+for an external host verifier to post fixture/verify as the publisher App on each
+candidate. Without it, protected updates will be blocked even if Actions passes.
+GitHub opens browser steps for owner consent and App creation.
+Install the App on only the selected repository, then
 rerun init with the same state to continue. No agent or personal publishing login
 is needed. State and keys must stay outside the source checkout.
 
@@ -193,7 +196,7 @@ fn run(args: &[String]) -> Result<Option<Value>> {
         let key = &args[i];
         if matches!(
             key.as_str(),
-            "--apply" | "--json" | "--adopt-workflow" | "--render"
+            "--apply" | "--json" | "--adopt-workflow" | "--render" | "--ack-external-verifier"
         ) {
             ensure!(
                 options.insert(key.clone(), "true".into()).is_none(),
@@ -312,19 +315,18 @@ fn run(args: &[String]) -> Result<Option<Value>> {
             && !options.contains_key("--workflow"),
         "Unsupported init options"
     );
-    let spec: Spec = if root.join("request.json").exists()
-        && options
-            .keys()
-            .all(|k| matches!(k.as_str(), "--state" | "--apply" | "--json"))
-        && checks.is_empty()
-    {
+    let saved = root.join("request.json").try_exists()?;
+    let setup_option = |key: &str| {
+        matches!(
+            key,
+            "--state" | "--apply" | "--json" | "--ack-external-verifier"
+        )
+    };
+    let spec: Spec = if saved && options.keys().all(|k| setup_option(k)) && checks.is_empty() {
         serde_json::from_value(read_json(&root.join("request.json"))?)?
     } else if let Some(file) = get("--spec") {
         ensure!(
-            options
-                .keys()
-                .all(|k| matches!(k.as_str(), "--spec" | "--state" | "--apply" | "--json"))
-                && checks.is_empty(),
+            options.keys().all(|k| k == "--spec" || setup_option(k)) && checks.is_empty(),
             "Do not combine --spec with project selection flags"
         );
         serde_json::from_value(read_json(&absolute(file)?)?)?
@@ -342,6 +344,10 @@ fn run(args: &[String]) -> Result<Option<Value>> {
     if get("--apply").is_none() {
         return Ok(Some(plan));
     }
+    ensure!(
+        saved || get("--ack-external-verifier").is_some(),
+        "Protected updates require fixture/verify from the publisher App on each candidate. Ladyhost and Actions do not post this status. Arrange an external host verifier before using --apply --ack-external-verifier."
+    );
     eprintln!(
         "Configuring {} on {}. Owner consent is required for App creation and repository administration.",
         spec.repository, spec.target

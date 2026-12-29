@@ -92,38 +92,40 @@ impl MissionNetwork {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sandbox {
-    #[serde(default, skip_serializing_if = "SandboxMode::is_provider")]
     pub mode: SandboxMode,
     pub gateway: String,
     pub workspace: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
 }
-/// Offline native workloads have neither model providers nor network grants.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+/// Required network ceiling. Missions can inherit it or narrow access.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum SandboxMode {
-    #[default]
     Provider,
     Offline,
-    #[serde(rename = "inference-only")]
     InferenceOnly,
 }
 impl SandboxMode {
-    fn is_provider(&self) -> bool {
-        *self == Self::Provider
-    }
-
     fn permits(self, selected: Self) -> bool {
         self == Self::Provider || selected == Self::Offline || selected == self
     }
 }
-/// Read the explicit mode without treating unknown or malformed values as offline.
 pub(crate) fn sandbox_mode(config: &Value) -> Result<SandboxMode> {
-    match config["sandbox"].get("mode") {
-        Some(value) => Ok(serde_json::from_value(value.clone())?),
-        None => Ok(SandboxMode::Provider),
-    }
+    let mode = config["sandbox"].get("mode").ok_or_else(|| {
+        invalid("Set sandbox.mode to offline, inference-only or provider and review a new lock and plan".into())
+    })?;
+    Ok(serde_json::from_value(mode.clone())?)
+}
+
+pub(crate) fn runtime_mode(state: &Value) -> Result<SandboxMode> {
+    let config = &state["desired_inputs"]["evaluated"]["config"];
+    let mode = sandbox_mode(config)?;
+    ensure!(
+        state["sandbox_mode"] == config["sandbox"]["mode"],
+        "Missing or inconsistent runtime mode. Review a new lock and plan before execution"
+    );
+    Ok(mode)
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -250,10 +252,10 @@ impl Config {
         if self.image == Image::broker() {
             ensure!(
                 self.storage.is_some() && self.sandbox.provider.is_none()
-                    && self.sandbox.mode == SandboxMode::Provider
+                    && self.sandbox.mode == SandboxMode::Offline
                     && self.tools.is_empty() && self.dependencies.is_none() && self.audit.is_none()
                     && self.permissions.network.is_empty() && self.permissions.filesystem.is_empty(),
-                "Fixed broker requires bounded storage and no provider, tools, dependencies, audit or extra permissions"
+                "Fixed broker requires offline mode, bounded storage and no provider, tools, dependencies, audit or extra permissions"
             );
         } else if self.sandbox.mode == SandboxMode::Offline {
             ensure!(
@@ -537,7 +539,7 @@ impl ResolvedConfig {
             .validate()?;
         ensure!(
             self.sandbox.provider.is_none()
-                && self.sandbox.mode == SandboxMode::Provider
+                && self.sandbox.mode == SandboxMode::Offline
                 && self.tools.is_empty()
                 && self.checks.is_empty()
                 && self.dependencies.is_none()

@@ -310,13 +310,8 @@ fn permission_cases(mission: &str, desired: &Value, observed: &Value) -> Result<
     };
     for (tool, host, port, allowed) in [
         ("codex", "chatgpt.com", 443, mission != "offline"),
-        ("codex", "api.openai.com", 443, mission == "legacy-provider"),
-        (
-            "codex",
-            "auth.openai.com",
-            443,
-            mission == "legacy-provider",
-        ),
+        ("codex", "api.openai.com", 443, mission == "provider"),
+        ("codex", "auth.openai.com", 443, mission == "provider"),
         ("shell", "chatgpt.com", 443, false),
         ("codex", "chatgpt.com", 80, false),
         ("codex", "other.invalid", 443, false),
@@ -343,7 +338,7 @@ fn permission_cases(mission: &str, desired: &Value, observed: &Value) -> Result<
     let denied = match mission {
         "offline" => 10,
         "inference-only" => 9,
-        "legacy-provider" => 7,
+        "provider" => 7,
         _ => return Err("unreviewed mission".into()),
     };
     Ok(cases.report("permissions", mission, denied))
@@ -376,11 +371,11 @@ fn changed_mission_grants_fail_both_lock_verification_and_planning() -> Result<(
     fs::create_dir_all(&audit)?;
     fs::write(audit.join("SKILL.md"), "fixture")?;
     let mut survivors = 0;
-    for mission in ["offline", "inference-only", "legacy-provider"] {
+    for mission in ["offline", "inference-only", "provider"] {
         let mut config = json!({"schema_version":1,"name":"project","sources":{"include":[],"exclude":[]},
             "tools":{},"missions":{"test":{"tools":[],"include":[],"depends_on":[],"checks":[]}},
-            "sandbox":{"gateway":"g","workspace":"w","provider":PROVIDER}});
-        if mission != "legacy-provider" {
+            "sandbox":{"mode":"provider","gateway":"g","workspace":"w","provider":PROVIDER}});
+        if mission != "provider" {
             config["missions"]["test"]["network"] = json!(mission);
         }
         if mission == "inference-only" {

@@ -4,7 +4,7 @@ A coding agent proposes a change to `src/lib.rs`. You want to test the change
 without giving the agent your private regression tests or the credentials
 to publish it.
 
-**Ladyshell is a security control plane for AI coding agents.** Your Rust
+**Ladyshell controls what Codex can access in OpenShell.** Your Rust
 application selects the files, tools and network access for each task.
 Before execution, Ladyshell checks the OpenShell sandbox's identity, owner,
 provider settings and effective policy against the approved plan. The host
@@ -164,6 +164,17 @@ retirement of the application.
 See the [bounded storage guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/broker-storage.md)
 for host obligations. The optional [worker contract](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/sandbox-worker.md)
 keeps application adapters and task schemas outside Ladyshell.
+
+## Network mode in checkout builds
+
+Set `sandbox.mode` to `offline`, `inference-only` or `provider`. Only the last
+choice enables full REST access on the three approved hosts. The fixed broker
+requires `offline`. Pass the resolved `SandboxMode` to `policy::review`.
+Provider locks and plans now record the profile as `provider`.
+
+Before upgrading from 0.4.0, export pending edits with the matching CLI and
+resources. Retain the old state and lock. Create a new lock and review the plan
+in a fresh state directory. Checkout builds reject missing modes.
 
 ## Upgrading from 0.2
 

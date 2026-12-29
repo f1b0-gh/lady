@@ -87,7 +87,7 @@ impl Driver for Simulated {
 }
 fn prepare(root: &Path) -> Result<Value> {
     let desired = json!({"dependency_scan":{"complete":true,"missing":[]},
-        "evaluated":{"config":{"sandbox":{"provider":"p"}}}});
+        "evaluated":{"config":{"sandbox":{"mode":"provider","provider":"p"}}}});
     atomic_json(
         &root.join("plan.json"),
         &plan::plan(

@@ -311,7 +311,7 @@ fn live_frozen_export_from_both_modes() -> TestResult {
     let checks = json!({"commands":[["/bin/grep","-qx","frozen","sample"]],"timeout":30});
     let mut origin = json!({"context":{"gateway":gateway,"workspace":"default"},
         "image_id":image,"sandbox_id":"synthetic-origin",
-        "desired_inputs":{"evaluated":{"config":{"sandbox":{"provider":"unused"}}}}});
+        "sandbox_mode":"provider","desired_inputs":{"evaluated":{"config":{"sandbox":{"mode":"provider","provider":"unused"}}}}});
     for mode in ["online", "offline"] {
         if mode == "offline" {
             origin["sandbox_mode"] = json!("offline");

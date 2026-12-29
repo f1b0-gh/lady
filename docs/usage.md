@@ -15,9 +15,9 @@ local help through `ladyshell help artifact`, `ladyshell artifact --help` or
 ## First run
 
 1. Prepare the [native tools and trusted resources](#prerequisites).
-2. [Create an environment](#create-an-environment): select your project, private
-   state, mission and existing OpenShell gateway/workspace/provider, then follow
-   `lock → plan → apply`. Inspect the plan before applying it.
+2. [Create an offline environment](#create-an-environment) for your project
+   using private state and an existing OpenShell gateway and workspace.
+   Review the network grants between `plan` and `apply`.
 3. [Run and retain work](#run-inspect-and-recover-work) using that same state
    directory. Start with `status`, then a configured `check` or explicit `run`.
 
@@ -28,10 +28,10 @@ without a sandbox, start with [Ladybom](../crates/ladybom-cli/README.md).
 
 Use the [build instructions](development.md) from the Lady repository root.
 The native environment requires Linux, Nix, Bubblewrap (`bwrap`), `prlimit`,
-OpenShell and an explicitly configured gateway/provider. The current CS backend
-requires a local Docker Unix-socket daemon. Remote gateways, other Docker
-transports and WASI need separate qualification. Do not expose the host Docker
-socket, Nix daemon or raw credentials to the sandbox.
+OpenShell and a configured gateway. Only online missions need a model provider.
+The current CS backend requires a local Docker daemon with a Unix socket.
+Remote gateways, other Docker transports and WASI need separate qualification.
+Keep the host Docker socket, Nix daemon and raw credentials out of the sandbox.
 
 ```sh
 cargo build -p ladyshell-cli --locked
@@ -56,11 +56,12 @@ or an image automatically. Refused isolation never falls back to host execution.
 ## Create an environment
 
 Choose absolute paths without symlink components. Keep private state outside
-the project. Set the actual gateway, workspace and provider names in the config;
-this example does not create or authorize them. Select existing source paths
-and checks appropriate to your project.
+the project. Set the actual gateway and workspace names in the config.
+The Python check below runs offline. Both Codex executables are still required
+to build the native image. This mission has no provider or network grants.
 
-A Python project with a `src/` directory can use `.sandbox/sandbox.ncl`:
+For a Python project with a `src/` directory, save this configuration as
+`.sandbox/sandbox.ncl`.
 
 ```nickel
 {
@@ -73,7 +74,7 @@ A Python project with a `src/` directory can use `.sandbox/sandbox.ncl`:
     checks = [["python", "-m", "compileall", "src"]],
   },
   sandbox = {
-    gateway = "openshell", workspace = "default", provider = "your-provider",
+    gateway = "openshell", workspace = "default", mode = "offline",
   },
 }
 ```
@@ -111,31 +112,31 @@ LOCK=/absolute/private/project.dev.lock.json
 ladyshell lock --config "$CONFIG" --project "$PROJECT_DIR" \
   --state "$STATE_DIR" --resources "$LADY_ROOT" --mission dev \
   --codex "$CODEX_BINARY" --codex-code-mode-host "$CODEX_HOST_BINARY" --lock "$LOCK"
-ladyshell plan --config "$CONFIG" --project "$PROJECT_DIR" \
+ladyshell plan --explain --config "$CONFIG" --project "$PROJECT_DIR" \
   --state "$STATE_DIR" --resources "$LADY_ROOT" --mission dev \
   --codex "$CODEX_BINARY" --codex-code-mode-host "$CODEX_HOST_BINARY" --lock "$LOCK"
+```
+
+Check that the plan shows `offline` and `No network grants`. Resolve any
+blockers before applying the plan. To use Codex online, first review
+[mission network access](#mission-network-access).
+
+```sh
 ladyshell apply --config "$CONFIG" --project "$PROJECT_DIR" \
   --state "$STATE_DIR" --resources "$LADY_ROOT" --mission dev \
   --codex "$CODEX_BINARY" --codex-code-mode-host "$CODEX_HOST_BINARY" --lock "$LOCK"
 ```
 
-Inspect the plan before applying it. `lock` binds configuration, recipes and
-binary identities; it is not permission to execute. With `--ladybom`, the project
-is also read to verify the supplied report against an independent source snapshot.
+`lock` binds configuration, recipes and binary identities. It grants no
+permission to execute. With `--ladybom`, Ladyshell also reads the project
+to verify the supplied report against an independent source snapshot.
 `apply` requires a valid plan, builds the image, creates the sandbox and verifies
 its effective policy before publishing state. Changed inputs require explicit
 reconciliation; existing states are never silently migrated.
 
 ### Review planned access
 
-With Ladyshell 0.4.0 or later, add `--explain` to the planning step above
-to review a mission in plain text before applying it.
-
-```sh
-ladyshell plan --explain --config "$CONFIG" --project "$PROJECT_DIR" \
-  --state "$STATE_DIR" --resources "$LADY_ROOT" --mission dev \
-  --codex "$CODEX_BINARY" --codex-code-mode-host "$CODEX_HOST_BINARY" --lock "$LOCK"
-```
+Ladyshell 0.4.0 introduced `plan --explain`, the plain text view used above.
 
 Read the status and actions first. A blocked plan still exits with status
 2. The view shows explicit requests and their justifications, followed by
@@ -155,13 +156,31 @@ Keep both views on the host. They can include private file names.
 
 ### Mission network access
 
-In the native profile, select a network policy per mission. For example,
-with `src` in `sources.include`, this mission reserves one host file for
-offline checks. The online project starts empty. The sample digest covers exactly `VALUE = 42` and a trailing LF.
+**Checkout builds require `sandbox.mode` in every configuration.** Choose
+`offline` for local checks or `inference-only` for the three model routes below.
+Choose `provider` only if you intend to give Codex and its descendants full
+REST access to all three listed hosts. Supplying a provider name alone fails.
+
+The published 0.4.0 CLI defaults to broad access if you supply a provider and
+omit both network selectors. Before upgrading, use the matching old CLI and
+resources to export any work you need with `sync`. Preserve the old state and
+lock. Select a mode and run `lock`, `plan --explain` and `apply` with a fresh
+state directory and lock path. Old provider states lack an explicit mode and
+cannot be used for execution with this checkout.
+
+For an inference-only mission, replace both the `sandbox` and `missions.dev`
+entries in the first example with the following fields. Select your static
+provider and keep `src` in `sources.include`. The online project starts empty.
+The host reserves one file for offline checks. The sample digest covers
+exactly `VALUE = 42` and a trailing LF.
 For your own file, review its contents before copying the lowercase digest
 from `sha256sum src/value.py`. Set `executable` to true if any execute bit is set.
 
 ```nickel
+sandbox = {
+  gateway = "openshell", workspace = "default", mode = "inference-only",
+  provider = "your-provider",
+},
 missions.dev = {
   network = "inference-only",
   inference = {
@@ -209,11 +228,12 @@ The selected mission sets the source workspace's network policy. For
 in a [separate offline verifier](#offline-check-requests).
 An offline mission drops the configured provider and refuses
 network requests and agent audits. A mission cannot widen an offline dependency
-or an offline sandbox. The fixed broker has its own policy.
+or an offline sandbox. The fixed broker requires `mode = "offline"` and
+forbids mission network overrides.
 
-| Selection | Effective scope |
+| Mission `network` | Effective scope |
 |---|---|
-| Omitted | Inherits the sandbox setting. The default `legacy-provider` grants Codex full REST access to `api.openai.com`, `auth.openai.com` and `chatgpt.com` on port 443. |
+| Omitted | Inherits the explicit sandbox mode. In `provider` mode, Codex and its descendants have full REST access to `api.openai.com`, `auth.openai.com` and `chatgpt.com` on port 443. |
 | `offline` | Empty network grants and empty provider discovery. |
 | `inference-only` | Codex can send `GET /backend-api/wham/accounts/check`, `GET /backend-api/codex/models` and `POST /backend-api/codex/responses` to `chatgpt.com:443`. |
 
@@ -416,9 +436,8 @@ native filesystem/process restrictions. Creation disables automatic providers
 and attaches none; publication and execution verify that provider discovery is
 complete and empty. Network permission requests, a configured provider and agent
 audits are refused. `run`, `check` and `shell` work; `chat` and session `resume`
-are refused before reading host model credentials. Default configurations still
-require a provider and the Codex network policy. Mode changes require a new lock
-and reviewed plan; an empty custom provider policy is not a substitute.
+are refused before reading host model credentials. Online missions require a
+provider. Mode changes require a new lock and reviewed plan.
 
 The native image recipe still includes Codex executables, so its two ELF paths
 remain required lock/build inputs even in offline mode. Their presence grants
@@ -460,10 +479,10 @@ ladyshell sync --state "$STATE_DIR" --export
 ```
 
 `check` uses the checks retained by `apply` and stops at the first failure.
-An empty check list is refused. Offline and legacy-provider workspaces
+An empty check list is refused. Offline and provider workspaces
 preserve command output and exit status. An inference-only
 workspace uses an offline verifier and suppresses command output.
-Only offline and legacy-provider workspaces accept `shell` and `run`.
+Only offline and provider workspaces accept `shell` and `run`.
 The latter passes arguments after `--` directly to OpenShell in
 `/sandbox/workspace/project`. Its timeout is 300 seconds by default, with
 `--timeout` accepting 1–86400 seconds. Sessions
@@ -655,8 +674,15 @@ generation and policy. Acceptance requires successful cleanup. Rechecking
 archives the previous receipt as `checks-<sha256>.json`. A version 1 receipt
 requires a fresh check.
 Publication binds exact changed bytes/modes, disables hooks/content filters and
-pushes the exact commit with the original remote-ref lease. Signing is required
-only when selected by policy; a required signing failure never falls back.
+pushes the exact commit with the original remote-ref lease. It cannot transfer
+Git LFS objects. Keep LFS files out of the selected edits and use a trusted
+LFS client for them. **Ladyshell 0.4.0 can commit the full file in place of
+its pointer.** Checkout builds refuse new publications that write a path
+marked `filter=lfs` in the base index, working tree or candidate index.
+Review existing publication receipts before retrying an older commit.
+
+The publication policy determines whether signing is required. If a required
+signature fails, publication stops.
 A signature proves neither correctness nor human review. No PR or merge is implied.
 
 ```sh

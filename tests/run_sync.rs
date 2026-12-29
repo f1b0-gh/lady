@@ -40,7 +40,7 @@ impl Fixture {
             .collect();
         fs::set_permissions(root.path().join("state"), fs::Permissions::from_mode(0o700))?;
         let binary = "/nix/store/00000000000000000000000000000000-ladyshell-codex/bin/codex";
-        let state = json!({"schema_version":2,"sandbox_name":"test","sandbox_id":"id","policy_hash":"hash","codex_binary":binary,"owner":"owner","desired_hash":"desired","image_id":"image","project_snapshot":root.path().join("source"),"build_dir":"build","context":{"gateway":"test","workspace":"default"},"host_sources":records,"sync":{"destination":"exports"},"desired_inputs":{"project":root.path().join("host"),"evaluated":{"config":{"sources":{"include":[],"exclude":[]},"sandbox":{"provider":"test-provider"}}}}});
+        let state = json!({"schema_version":2,"sandbox_mode":"provider","sandbox_name":"test","sandbox_id":"id","policy_hash":"hash","codex_binary":binary,"owner":"owner","desired_hash":"desired","image_id":"image","project_snapshot":root.path().join("source"),"build_dir":"build","context":{"gateway":"test","workspace":"default"},"host_sources":records,"sync":{"destination":"exports"},"desired_inputs":{"project":root.path().join("host"),"evaluated":{"config":{"sources":{"include":[],"exclude":[]},"sandbox":{"mode":"provider","provider":"test-provider"}}}}});
         let f = Self { root, state };
         f.save()?;
         f.write("observed.json", &json!({"id":"id","phase":"Ready","configuration_admission":{"state":"accepted","policy_hash":"hash"},"labels":{"ladyshell.owner":"owner"}}))?;

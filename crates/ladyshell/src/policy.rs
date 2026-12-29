@@ -46,7 +46,7 @@ pub(crate) fn network_contract(sandbox: &Sandbox) -> Result<Value> {
                 "credential_keys":["CODEX_AUTH_ACCESS_TOKEN"],"config_keys":[]}),
         ),
         SandboxMode::Provider => (
-            "legacy-provider",
+            "provider",
             HOSTS.iter().map(|host| json!({"id":"full","host":host,"port":443,"method":"*","path":"/**"})).collect(),
             json!("provider-profile"),
         ),
@@ -144,7 +144,7 @@ pub(crate) fn admission(
     }))
 }
 
-/// Historical provider policy. Only the default provider profile uses this.
+/// Full REST access for explicitly selected provider mode.
 pub fn native_policy(binary: &str) -> Result<Value> {
     let endpoints = HOSTS
         .iter()
@@ -352,11 +352,7 @@ pub(crate) fn validate_provider_network(
     }
     Ok(())
 }
-pub fn review(requests: &Permissions) -> Vec<Value> {
-    review_for_mode(requests, SandboxMode::Provider)
-}
-
-pub(crate) fn review_for_mode(requests: &Permissions, mode: SandboxMode) -> Vec<Value> {
+pub fn review(requests: &Permissions, mode: SandboxMode) -> Vec<Value> {
     let mut results = Vec::new();
     for request in &requests.network {
         let authorized = request.tool == "codex"

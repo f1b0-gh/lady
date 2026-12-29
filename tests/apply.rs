@@ -53,7 +53,7 @@ impl Driver for Fake {
 fn resumes_creation_without_duplicates_after_interrupted_validation(
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
-    let desired = json!({"context":{"gateway":"g","workspace":"w"},"dependency_scan":{"complete":true,"missing":[]},"evaluated":{"config":{"sandbox":{"provider":"p"},"sync":{"mode":"files","destination":"exports"}}}});
+    let desired = json!({"context":{"gateway":"g","workspace":"w"},"dependency_scan":{"complete":true,"missing":[]},"evaluated":{"config":{"sandbox":{"mode":"provider","provider":"p"},"sync":{"mode":"files","destination":"exports"}}}});
     let observed = json!({"sandbox":null,"image_exists":false});
     atomic_json(
         &temp.path().join("plan.json"),

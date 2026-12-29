@@ -16,7 +16,7 @@ fn explicit_broker_inputs_keep_the_embedding_executable_out_of_the_image() -> Re
         image = {backend = "nix", profile = "openshell-worker-v1", platform = "x86_64-linux"},
         sources = {include = ["README.md"], exclude = []}, tools = {},
         missions = { dev = {tools = [], include = [], depends_on = [], checks = []} },
-        sandbox = {gateway = "unused", workspace = "default"},
+        sandbox = {gateway = "unused", workspace = "default", mode = "offline"},
         storage = {control = {bytes = 65536, inodes = 32},
             artifacts = {bytes = 262144, inodes = 64}, incoming = {bytes = 262144, inodes = 64}},
     }"#,

@@ -19,7 +19,7 @@ fn evaluated() -> Result<Evaluated, Box<dyn Error>> {
             "sources": {"include": ["src", "Cargo.toml"], "exclude": []},
             "tools": {"rust": {"version": "1.99.1", "phase": "runtime"}},
             "checks": [], "resolved_missions": ["dev"],
-            "sandbox": {"gateway": "test", "workspace": "default", "provider": "test"},
+            "sandbox": {"mode":"provider","gateway": "test", "workspace": "default", "provider": "test"},
             "permissions": {"network": [], "filesystem": []},
             "image": {"backend": "nix", "profile": "openshell-native", "platform": "x86_64-linux"},
             "sync": {"mode": "files", "destination": "exports"},

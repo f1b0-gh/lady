@@ -56,7 +56,8 @@ pub fn plan(desired: &Value, state: Option<&Value>, observed: &Value) -> Result<
         None => Permissions::default(),
     };
     let config = &desired["evaluated"]["config"];
-    let permissions = policy::review_for_mode(&requests, crate::config::sandbox_mode(config)?);
+    let mode = crate::config::sandbox_mode(config)?;
+    let permissions = policy::review(&requests, mode);
     if permissions.iter().any(|r| r["authorized"] != true) {
         actions.push("permission_denied");
     }
@@ -91,7 +92,7 @@ pub fn plan(desired: &Value, state: Option<&Value>, observed: &Value) -> Result<
         || desired["environment_lock"].get("network").is_some()
     {
         result["network"] = network_changes(desired, state)?;
-        if crate::config::sandbox_mode(config)? == crate::config::SandboxMode::InferenceOnly {
+        if mode == crate::config::SandboxMode::InferenceOnly {
             let review = policy::locked_inference(desired)?;
             result["inference"] = json!({
                 "offline_files":review.files.keys().collect::<Vec<_>>(),

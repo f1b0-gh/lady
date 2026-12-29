@@ -3,13 +3,16 @@ use anyhow::{Result, bail};
 pub fn command(name: &str) -> Result<&'static str> {
     Ok(match name {
         "init" => {
-            r#"Usage: ladyhost init --repo OWNER/REPO --app-name SLUG --workspace PATH --target BRANCH --check JSON_ARGV --state PRIVATE_PATH [--apply]
-       ladyhost init --spec FILE --state PRIVATE_PATH [--apply]
+            r#"Usage: ladyhost init --repo OWNER/REPO --app-name SLUG --workspace PATH --target BRANCH --check JSON_ARGV --state PRIVATE_PATH [--apply --ack-external-verifier]
+       ladyhost init --spec FILE --state PRIVATE_PATH [--apply --ack-external-verifier]
        ladyhost init --state PRIVATE_PATH --apply
 
-Configure the App, signing, project CI and split review/update rules. The initial
-command previews a plan; repeat it with --apply to create resources. Owner browser
-consent is required. Resume with the same private state after each pending step.
+Preview the App, signing, CI and protection rules. Protected updates require
+fixture/verify on each exact head from the publisher App. Neither Ladyhost nor
+the Actions workflow posts this status. Arrange an external host verifier before
+repeating the command with --apply --ack-external-verifier to create resources.
+Acknowledgment does not verify the service. Owner browser consent is required.
+Resume with the same private state and --apply after each pending step.
 
 Required: --state outside the actual project checkout; a repository selection
 and project checks for a new setup, or --spec containing the same selections.

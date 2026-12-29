@@ -51,10 +51,10 @@ impl Fixture {
         ladyshell::state::create_directory(&path.join("state"))?;
         let inputs = json!({
             "project": path.join("project"),
-            "evaluated":{"config":{"sandbox":{"provider":"test-provider"}}}
+            "evaluated":{"config":{"sandbox":{"mode":"provider","provider":"test-provider"}}}
         });
         let current = json!({
-            "schema_version":2, "sandbox_name":"test", "sandbox_id":"id",
+            "schema_version":2, "sandbox_mode":"provider", "sandbox_name":"test", "sandbox_id":"id",
             "policy_hash":"hash", "codex_binary":CODEX, "owner":"owner",
             "image_id":"image", "project_snapshot":"snapshot", "build_dir":"build",
             "snapshot_binary":"/usr/local/bin/ladyshell",

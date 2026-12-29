@@ -113,6 +113,43 @@ impl Git {
     pub(crate) fn text(&self, args: &[&str]) -> Result<String> {
         Ok(String::from_utf8(self.call(args)?)?.trim().to_owned())
     }
+    // Query Git's attribute rules without running a clean filter or an LFS client.
+    fn reject_lfs(&self, paths: &str, cached: bool) -> Result<()> {
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let mut command = self.command(&["check-attr", "-z", "--stdin"]);
+        command.env_remove("GIT_ATTR_SOURCE");
+        if cached {
+            command.arg("--cached");
+        }
+        command.arg("filter");
+        let output = String::from_utf8(crate::process::capture_input(
+            command,
+            paths.as_bytes(),
+            Duration::from_secs(30),
+            snapshot::FILE_LIMIT,
+        )?)?;
+        let mut fields = output.split_terminator('\0');
+        for path in paths.split_terminator('\0') {
+            ensure!(
+                fields.next() == Some(path) && fields.next() == Some("filter"),
+                "Git attribute response did not match the selected path"
+            );
+            let filter = fields
+                .next()
+                .ok_or_else(|| invalid("Missing Git filter attribute".into()))?;
+            ensure!(
+                !filter.eq_ignore_ascii_case("lfs"),
+                "Git LFS publication is unsupported for {path:?}. Publish this file with an LFS client."
+            );
+        }
+        ensure!(
+            output.ends_with('\0') && fields.next().is_none(),
+            "Malformed Git attribute response"
+        );
+        Ok(())
+    }
     /// Transport uses a private bare repository and a frozen effective config.
     /// URL expansion happens once during preparation; no inherited rewrite or
     /// conditional include can reinterpret the retained destination afterward.
@@ -435,6 +472,7 @@ impl Prepared {
             .as_array()
             .ok_or_else(|| invalid("Missing export changes".into()))?;
         let mut paths = BTreeSet::new();
+        let mut written_paths = String::new();
         let mut payloads = Vec::new();
         // Validate every selected byte and path before changing the Git index.
         for change in changes {
@@ -462,13 +500,29 @@ impl Prepared {
                     host == entry && bytes == data,
                     "Host file changed after sync: {path}"
                 );
+                written_paths.push_str(path);
+                written_paths.push('\0');
                 payloads.push((path.to_owned(), Some((record.executable, data))));
             }
         }
+        // Changing .gitattributes in the export must not hide an existing LFS file.
+        // Refuse ordinary conflicts before creating a journal or claiming the index.
+        self.git.reject_lfs(&written_paths, true)?;
+        self.git.reject_lfs(&written_paths, false)?;
         if let Some(checks) = self.policy.as_ref().and_then(|p| p.checks.as_ref()) {
             crate::publication_checks::revalidate(&export, checks)?;
         }
-        let mut receipt = json!({"schema_version":2,"phase":"acquiring","project":self.git.root,"export":export,"base":self.base,"commit":null,"remote":self.options.remote,"destination":self.destination,"reference":self.reference,"branch":self.options.branch,"expected_remote":self.expected,"confirmed":false,"signing":self.policy.as_ref().and_then(|p|p.signing.as_ref()),"checks":self.policy.as_ref().and_then(|p|p.checks.as_ref()),"policy_digests":self.policy.as_ref().map(|p| &p.digests),"checks":self.policy.as_ref().and_then(|p|p.checks.as_ref()),"local":null});
+        let mut receipt = json!({
+            "schema_version": 2, "phase": "acquiring", "project": self.git.root,
+            "export": export, "base": self.base, "commit": null,
+            "remote": self.options.remote, "destination": self.destination,
+            "reference": self.reference, "branch": self.options.branch,
+            "expected_remote": self.expected, "confirmed": false,
+            "signing": self.policy.as_ref().and_then(|p| p.signing.as_ref()),
+            "checks": self.policy.as_ref().and_then(|p| p.checks.as_ref()),
+            "policy_digests": self.policy.as_ref().map(|p| &p.digests),
+            "local": null
+        });
         if let Some(binding) = current.as_ref().and_then(|state| state.get("isolation")) {
             receipt["isolation_sha256"] = json!(crate::plan::digest(binding)?);
         }
@@ -520,6 +574,8 @@ impl Prepared {
                 isolated.call(&["update-index", "--force-remove", "--", path])?;
             }
         }
+        // The isolated candidate index is authoritative even if host attributes drift.
+        isolated.reject_lfs(&written_paths, true)?;
         verify_paths(
             &isolated,
             &[

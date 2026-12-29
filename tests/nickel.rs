@@ -193,6 +193,16 @@ fn bounded_storage_survives_nickel_resolution() -> Result<(), Box<dyn std::error
 }
 
 #[test]
+fn nickel_requires_explicit_mode_even_with_a_provider() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let fixture = fs::read_to_string(resources().join("tests/fixtures/nickel/sandbox.ncl"))?;
+    let entry = dir.path().join("sandbox.ncl");
+    fs::write(&entry, fixture.replace("mode = \"provider\", ", ""))?;
+    assert!(evaluate(&entry, "dev", resources()).is_err());
+    Ok(())
+}
+
+#[test]
 fn mission_network_is_selected_after_nickel_evaluation() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     let fixture = fs::read_to_string(resources().join("tests/fixtures/nickel/sandbox.ncl"))?;

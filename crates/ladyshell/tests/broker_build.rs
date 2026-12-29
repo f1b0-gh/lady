@@ -27,7 +27,7 @@ fn broker_build_checks_explicit_artifact_before_any_native_tool_or_codex_lookup(
     let config = Config::from_value(json!({"schema_version":1,"name":"fixture",
         "sources":{"include":[],"exclude":[]},"tools":{},
         "missions":{"dev":{"tools":[],"include":[],"depends_on":[],"checks":[]}},
-        "sandbox":{"gateway":"unused","workspace":"default"},
+        "sandbox":{"mode":"offline","gateway":"unused","workspace":"default"},
         "image":{"backend":"nix","profile":"openshell-worker-v1","platform":"x86_64-linux"},
         "storage":{"control":{"bytes":65536,"inodes":32},
             "artifacts":{"bytes":262144,"inodes":64},"incoming":{"bytes":262144,"inodes":64}}}))?

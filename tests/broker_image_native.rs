@@ -104,7 +104,7 @@ fn qualify(
         image = {{backend = "nix", profile = "openshell-worker-v1", platform = "x86_64-linux"}},
         sources = {{include = ["README.md"], exclude = []}}, tools = {{}},
         missions = {{dev = {{tools = [], include = [], depends_on = [], checks = []}}}},
-        sandbox = {{gateway = "{gateway}", workspace = "default"}},
+        sandbox = {{gateway = "{gateway}", workspace = "default", mode = "offline"}},
         storage = {{control = {{bytes = 65536, inodes = 32}},
             artifacts = {{bytes = 262144, inodes = 64}}, incoming = {{bytes = 262144, inodes = 64}}}},
     }}"#

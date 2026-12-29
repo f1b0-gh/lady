@@ -66,6 +66,12 @@ jobs:
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
           cargo test --workspace --all-features --locked
           .venv/bin/python -m unittest discover -s tests -p 'test_*.py'
+          # Exercise the qualification harness without a gateway, credentials or a VM.
+          python3 -B -m unittest discover -s qualification/egress
+          python3 -B -m unittest discover -s qualification/timing
+          python3 -B -m unittest discover -s qualification/isolation
+          PYTHONPATH=qualification/isolation python3 -B -m unittest discover -s qualification/isolation/scale
+          PYTHONPATH=qualification/isolation python3 -B -m unittest discover -s qualification/jailer
           python3 -m unittest discover -s examples/ladyhost/scenario -p 'test_*.py'
           (cd crates/ladyboot/tests && python3 -m unittest test_assembly test_vm_drivers)
           cargo build --locked --example sandbox_worker

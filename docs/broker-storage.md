@@ -80,9 +80,10 @@ not proof that a task or managed Promise may retire.
 ## Fixed image and publication
 
 Select `image = { backend = "nix", profile = "openshell-worker-v1",
-platform = "x86_64-linux" }` and the storage block. Omit the provider; the broker
-profile rejects native tools, mission checks, dependency preparation, audit and
-extra permissions. The existing native profile still requires its provider.
+platform = "x86_64-linux" }` and the storage block. In checkout builds, set
+`sandbox.mode = "offline"`. Omit the provider and mission network overrides.
+The broker profile rejects native tools, mission checks, dependency preparation,
+audit and extra permissions.
 `BrokerDesired` names both `worker` (an independently approved worker ELF) and `runtime`
 (the Ladyshell CLI ELF); an embedding application is never substituted for either.
 

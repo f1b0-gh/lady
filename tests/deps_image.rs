@@ -182,7 +182,7 @@ fn nix_image_contains_python_rust_and_typescript_dependencies_offline(
         "schema_version":1, "name":"deps-fixture", "mission":"dev",
         "sources":{"include":["python","rust","web"],"exclude":[]},
         "tools":{"python":{"version":"3.13.18"},"rust":{"version":"1.99.1"},"node":{"version":"24.22.2"}},
-        "checks":[], "sandbox":{"gateway":"fixture","workspace":"deps-fixture","provider":"fixture"},
+        "checks":[], "sandbox":{"mode":"provider","gateway":"fixture","workspace":"deps-fixture","provider":"fixture"},
         "resolved_missions":["dev"],"permissions":{"network":[],"filesystem":[]},
         "image":{"backend":"nix","profile":"openshell-native","platform":"x86_64-linux"},
         "sync":{"mode":"files","destination":"exports"},

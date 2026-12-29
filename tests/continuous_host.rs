@@ -95,7 +95,7 @@ fn fixture(
             .map(|(p, e)| (p, json!({"sha256":e.sha256,"executable":e.executable})))
             .collect::<std::collections::BTreeMap<_, _>>(),
     )?;
-    let desired = json!({"schema_version":2,"context":{},"evaluated":{"config":{"sources":{"include":["app.py"],"exclude":[]}}},"environment_lock":{"schema_version":1},
+    let desired = json!({"schema_version":2,"context":{},"evaluated":{"config":{"sandbox":{"mode":"offline"},"sources":{"include":["app.py"],"exclude":[]}}},"environment_lock":{"schema_version":1},
   "artifacts":{"ladyshell":{"sha256":"a".repeat(64)},"codex":{"sha256":"b".repeat(64)},"codex-code-mode-host":{"sha256":"c".repeat(64)}},
   "dependency_scan":{"complete":true,"missing":[]},"dependency_inventory":{"complete":true,"inputs":{},"projects":[]},"sources":records,"project":source});
     let cs = Session::new(

@@ -23,13 +23,14 @@ fn invalid(message: &str) -> Error {
     }
 }
 fn admit(state: &Value, kind: Kind) -> Result<()> {
+    let mode = crate::config::runtime_mode(state)?;
     if kind == Kind::Shell {
         return crate::run::require_commands(state);
     }
-    if state["sandbox_mode"] == "offline" {
+    if mode == crate::config::SandboxMode::Offline {
         return Err(invalid("Offline workloads do not support chat or resume"));
     }
-    if crate::run::inference_only(state) {
+    if mode == crate::config::SandboxMode::InferenceOnly {
         crate::policy::inference_workspace(state)?;
     }
     Ok(())
@@ -151,12 +152,7 @@ pub fn run_with_options(
     let account = if kind == Kind::Shell {
         None
     } else {
-        let config = if state["desired_inputs"]["evaluated"]["config"].is_object() {
-            state["desired_inputs"]["evaluated"]["config"].clone()
-        } else {
-            state::read(&PathBuf::from(state::text(&state, "build_dir")?).join("config.json"))?
-                .ok_or_else(|| invalid("Missing build configuration"))?
-        };
+        let config = &state["desired_inputs"]["evaluated"]["config"];
         backend.verify_provider(state::text(&config["sandbox"], "provider")?)?;
         let home = if let Some(home) = std::env::var_os("CODEX_HOME") {
             PathBuf::from(home)

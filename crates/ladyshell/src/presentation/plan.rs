@@ -191,6 +191,16 @@ impl Changes<'_> {
     fn write(&self, out: &mut impl Write) -> Result<()> {
         let next = &self.requested;
         writeln!(out, "\nPlanned network  {}", next.profile.escape_debug())?;
+        if next.profile == "provider" {
+            writeln!(
+                out,
+                "  Full REST access allows every method and path on the listed hosts."
+            )?;
+            writeln!(
+                out,
+                "  For local checks, select offline mode and omit the provider."
+            )?;
+        }
         match (self.previous_known, &self.previous) {
             (false, _) => writeln!(
                 out,

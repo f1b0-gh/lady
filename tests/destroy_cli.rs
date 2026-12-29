@@ -6,7 +6,7 @@ fn destroy_exports_first_and_preserves_state() -> Result<(), Box<dyn std::error:
     let directory = root.path().join("state");
     ladyshell::state::create_directory(&directory)?;
     let binary = "/nix/store/00000000000000000000000000000000-ladyshell-codex/bin/codex";
-    let current = json!({"schema_version":2,"sandbox_name":"test","sandbox_id":"id","policy_hash":"hash","codex_binary":binary,"owner":"owner","desired_hash":"desired","image_id":"image","project_snapshot":root.path(),"build_dir":"build","context":{"gateway":"test","workspace":"default"},"host_sources":{},"sync":{"destination":"exports"}});
+    let current = json!({"schema_version":2,"sandbox_name":"test","sandbox_id":"id","policy_hash":"hash","sandbox_mode":"provider","desired_inputs":{"evaluated":{"config":{"sandbox":{"mode":"provider","provider":"fixture"}}}},"codex_binary":binary,"owner":"owner","desired_hash":"desired","image_id":"image","project_snapshot":root.path(),"build_dir":"build","context":{"gateway":"test","workspace":"default"},"host_sources":{},"sync":{"destination":"exports"}});
     fs::write(directory.join("state.json"), serde_json::to_vec(&current)?)?;
     fs::write(
         root.path().join("policy.json"),

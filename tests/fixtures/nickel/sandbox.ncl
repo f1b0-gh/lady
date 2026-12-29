@@ -19,6 +19,6 @@
     },
   },
   permissions = { network = [], filesystem = [] },
-  sandbox = { gateway = "openshell", workspace = "default", provider = "fixture-provider" },
+  sandbox = { gateway = "openshell", workspace = "default", mode = "provider", provider = "fixture-provider" },
   sync = { mode = "files", destination = "exports" },
 }

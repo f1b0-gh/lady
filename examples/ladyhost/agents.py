@@ -247,7 +247,7 @@ def configuration(lane=None, include=None):
 sources = { include = ''' + json.dumps(include) + ''', exclude = [] },
 tools = { python = { version = "3.12.16" } },
 missions.dev = { tools = ["python"], include = [], depends_on = [], checks = [] },
-sandbox = { gateway = "openshell", workspace = "default", provider = "ladyshell-lo-native" } }
+sandbox = { gateway = "openshell", workspace = "default", mode = "provider", provider = "ladyshell-lo-native" } }
 '''
 
 

@@ -65,7 +65,7 @@ fn offline_policy_requires_no_network_or_middleware_and_preserves_confinement() 
 }
 
 #[test]
-fn default_mode_preserves_provider_requirement_and_serialized_config() -> Result<()> {
+fn explicit_mode_is_required_and_survives_provider_resolution() -> Result<()> {
     let mut value = config();
     value["sandbox"]
         .as_object_mut()
@@ -73,8 +73,15 @@ fn default_mode_preserves_provider_requirement_and_serialized_config() -> Result
         .remove("mode");
     assert!(Config::from_value(value.clone()).is_err());
     value["sandbox"]["provider"] = json!("selected");
-    let resolved = serde_json::to_value(Config::from_value(value)?.resolve("dev")?)?;
-    assert!(resolved["sandbox"].get("mode").is_none());
+    assert!(Config::from_value(value.clone()).is_err());
+    value["sandbox"]["mode"] = json!("provider");
+    let mut resolved = serde_json::to_value(Config::from_value(value)?.resolve("dev")?)?;
+    assert_eq!(resolved["sandbox"]["mode"], "provider");
+    resolved["sandbox"]
+        .as_object_mut()
+        .ok_or("sandbox")?
+        .remove("mode");
+    assert!(serde_json::from_value::<ladyshell::config::ResolvedConfig>(resolved).is_err());
     Ok(())
 }
 #[test]
@@ -84,7 +91,7 @@ fn offline_interactive_commands_refuse_model_sessions() -> Result<()> {
         openshell::Backend,
     };
     let backend = Backend::new(&json!({"gateway":"g","workspace":"w"}))?;
-    let state = json!({"sandbox_name":"offline", "sandbox_mode":"offline"});
+    let state = json!({"sandbox_name":"offline", "sandbox_mode":"offline", "desired_inputs":{"evaluated":{"config":{"sandbox":{"mode":"offline"}}}}});
     command(&backend, &state, Kind::Shell, None)?;
     assert!(command(&backend, &state, Kind::Chat, Some("unused")).is_err());
     assert!(command(&backend, &state, Kind::Resume, Some("unused")).is_err());

@@ -14,6 +14,28 @@ LO checkout or direct Clap dependency. Two executables share it:
 A repository can also be published with your existing SSH key and jj directly.
 Ladyhost is for workflows requiring an App, checks and integration after review.
 
+## Before you enable branch protection
+
+**Arrange a host verifier before running `init --apply`.** Every protected
+update requires both the Actions job and a successful `fixture/verify` commit
+status from the publisher App. Ladyhost checks that status. Neither installed
+executable nor the generated Actions workflow posts it. Without a producer,
+the target will block updates even after CI and human approval succeed.
+
+The host verifier must check the exact candidate independently, then use the
+selected App installation to [create a commit status](https://docs.github.com/en/rest/commits/statuses#create-a-commit-status)
+on that full head SHA with context `fixture/verify`. Post success only after
+the checked bytes and modes match the published tree and verification has
+finished successfully. Keep the App key and token on the host. A new head
+requires fresh evidence. If a submission has an uncertain outcome, read back
+the status and inspect the host record before retrying.
+
+The App can both push and report this result. A successful status identifies
+the publisher's assertion. It cannot prove the verifier was independent of
+the publisher. The separately identified Actions job and native human review
+are still required. The [scenario example](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/examples/ladyhost/checks.py)
+shows the binding checks for a synthetic project and depends on its fixtures.
+
 ## Build and prerequisites
 
 Install both executables from crates.io with stable Rust and a C compiler on
@@ -60,8 +82,14 @@ ladyhost init --repo OWNER/REPO --app-name owner-project-host \
   --state "$HOME/.local/state/ladyhost/project"
 ```
 
-The command prints a plan without contacting GitHub or creating state. Repeat
-with `--apply` to execute it. `--spec FILE` accepts JSON `setup::Spec` with the
+The command prints a plan without contacting GitHub or creating state.
+After arranging the host verifier, repeat the command with `--apply`.
+**Checkout builds** also require `--ack-external-verifier` on the first
+application. This acknowledges the prerequisite. It does not configure a
+verifier or grant approval. The crates.io 0.1.0 binaries have the same
+status requirement and do not accept this flag.
+
+`--spec FILE` accepts JSON `setup::Spec` with the
 same selections and absolute paths; `--json` selects machine output. Private
 state must be outside sources. Setup preserves the source checkout and Git config.
 
@@ -139,7 +167,8 @@ New `init` setups accept these project selections:
 | `--ci-check NAME` | Actions check required for integration; defaults to `ci/ladyhost`. |
 | `--workflow-path PATH` | Repository-relative workflow path; defaults to `.github/workflows/ladyhost.yml`. |
 | `--adopt-workflow` | Preserve an existing exact-push workflow instead of generating one; select its path and check name with the preceding options. |
-| `--spec FILE` | Read a JSON `setup::Spec` instead of project flags. Combine only with `--state`, `--apply` and `--json`; host filesystem paths inside the spec must be absolute. |
+| `--spec FILE` | Read a JSON `setup::Spec` instead of project flags. Use absolute host paths. Combine with `--state`, `--apply`, `--json` and the checkout acknowledgment as needed. |
+| `--ack-external-verifier` | Checkout only. Acknowledge the external App status producer on the first `init --apply`, including when using `--spec`. |
 
 For a saved setup, `init --state DIR --apply` reuses the recorded selections.
 Keep the same directory through browser consent, CI and review steps.
@@ -154,6 +183,13 @@ candidate before binding its exact bookmark/commit in the per-attempt
 ladyhost-jjpr preflight /private/task/config.json
 ladyhost-jjpr plan /private/task/config.json agent/task
 ladyhost-jjpr submit /private/task/config.json agent/task
+```
+
+Wait for the [host verifier](#before-you-enable-branch-protection) to report
+on the submitted head, the Actions job to pass and the reviewer to approve
+that head. Then inspect and integrate the exact candidate.
+
+```sh
 ladyhost-jjpr inspect-integration /private/task/config.json /private/task/request.json
 ladyhost-jjpr integrate /private/task/config.json /private/task/request.json
 ```

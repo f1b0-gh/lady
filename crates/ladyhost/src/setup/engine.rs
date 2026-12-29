@@ -10,6 +10,10 @@ pub fn plan(spec: &Spec) -> Result<Value> {
         "source_checkout_modified":false,"owner_credentials_in_runtime":false,
         "resources":["private GitHub App and selected-repository installation","separate SSH commit signer","signed workflow bootstrap","update and quality rulesets","private host checkout"],
         "required_checks":["fixture/verify",spec.ci_check],"workflow":spec.workflow_path,"checks":spec.checks,
+        "external_verifier":{
+            "context":"fixture/verify","source":"publisher_app",
+            "requirement":"An external host verifier must post success on each checked head SHA. Ladyhost and Actions do not post this status. Protected updates will be blocked without it."
+        },
         "human_steps":["authorize owner setup","create App from manifest","install App on only the selected repository","review bootstrap PR if existing protection requires it"],
         "protection":"one fresh native approval, signed linear history, strict checks; no quality bypass",
         "existing_rules":"preserved; additional policy requires explicit adoption before this integration profile is usable"}),
@@ -197,8 +201,8 @@ pub fn init(store: &Store) -> Result<Value> {
     let source = candidate["source"]
         .as_str()
         .context("Bootstrap branch missing")?;
-    // In a truly empty repository, GitHub makes the first pushed branch the
-    // default. Create the selected target first, never a temporary setup branch.
+    // GitHub makes the first branch in an empty repository the default.
+    // Push the selected target before the setup branch.
     if candidate["expected_target"].is_null()
         && store.read("empty-repository.json")?.is_none()
         && store.read("push-source.intent.json")?.is_none()
