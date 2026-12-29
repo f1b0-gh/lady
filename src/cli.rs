@@ -55,9 +55,15 @@ pub enum Command {
     Lock(DesiredOptions),
     /// Explain proposed sandbox changes and dependency requirements.
     #[command(
-        after_help = "Examples:\n  ladyshell plan --config mission.ncl --project . --state /path/to/state --resources resources --codex /path/to/codex --codex-code-mode-host /path/to/host"
+        after_help = "Examples:\n  ladyshell plan --explain --config mission.ncl --project . --state /path/to/state --resources resources --codex /path/to/codex --codex-code-mode-host /path/to/host"
     )]
-    Plan(DesiredOptions),
+    Plan {
+        #[command(flatten)]
+        desired: DesiredOptions,
+        /// Show planned access and blockers in plain text. The saved plan stays JSON.
+        #[arg(long)]
+        explain: bool,
+    },
     /// Provision or reconcile the sandbox from the selected mission.
     #[command(
         after_help = "Examples:\n  ladyshell apply --config mission.ncl --project . --state /path/to/state --resources resources --codex /path/to/codex --codex-code-mode-host /path/to/host"

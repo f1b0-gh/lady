@@ -126,6 +126,31 @@ is also read to verify the supplied report against an independent source snapsho
 its effective policy before publishing state. Changed inputs require explicit
 reconciliation; existing states are never silently migrated.
 
+### Review planned access
+
+With the CLI built from this checkout, add `--explain` to the planning
+step above to review a mission in plain text before applying it.
+
+```sh
+ladyshell plan --explain --config "$CONFIG" --project "$PROJECT_DIR" \
+  --state "$STATE_DIR" --resources "$LADY_ROOT" --mission dev \
+  --codex "$CODEX_BINARY" --codex-code-mode-host "$CODEX_HOST_BINARY" --lock "$LOCK"
+```
+
+Read the status and actions first. A blocked plan still exits with status
+2. The view shows explicit requests and their justifications, followed by
+the network rules for the selected profile. A narrower route replaces
+part of a previous wildcard rule. If the previous scope is unknown, review
+each requested route. The plan cannot tell you which requests were sent.
+
+For an inference-only mission, check the files reserved for offline tests
+and the configured request limit. This limit describes a new sandbox.
+It does not tell you how many requests remain on an existing one.
+
+Planning still checks current inputs and writes the usual JSON files,
+including `plan.json`. Omit `--explain` for JSON on standard output.
+Keep both views on the host. They can include private file names.
+
 <a id="mission-network-access-checkout-only"></a>
 
 ### Mission network access

@@ -52,6 +52,10 @@ Nix/Go artifacts use a separate,
 
 ## How it works
 
+The [architecture guide](ARCHITECTURE.md) traces a dependency update from
+the initial inventory through private checks and reviewed publication.
+It also explains how Ladyboot builds and verifies a system image.
+
 1. **Observe.** Ladybom reads bounded source snapshots and produces an inventory.
    Graph and advisory analysis use those recorded identities and their limits.
 2. **Authorize and run.** Ladyshell checks the inventory against an independently

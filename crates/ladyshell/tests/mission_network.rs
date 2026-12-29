@@ -153,8 +153,12 @@ fn overlapping_provider_grants_and_unknown_fields_are_checked_for_native_and_aud
 }
 
 fn desired(mission: &str) -> Result<Value> {
+    desired_for(missions(), mission)
+}
+
+fn desired_for(config: Value, mission: &str) -> Result<Value> {
     let evaluated = Evaluated {
-        config: Config::from_value(missions())?.resolve(mission)?,
+        config: Config::from_value(config)?.resolve(mission)?,
         modules_sha256: Default::default(),
         schema_sha256: "fixture".into(),
         flake_lock_sha256: "fixture".into(),
@@ -191,8 +195,82 @@ fn desired(mission: &str) -> Result<Value> {
     )?;
     Ok(
         json!({"context":{"gateway":"g","workspace":"w"},"sources":{},"evaluated":evaluated,
-        "environment_lock":lock,"dependency_scan":{"complete":true,"missing":[]}}),
+        "environment_lock":lock,"dependency_scan":{"mission":mission,"complete":true,"missing":[],"issues":[]}}),
     )
+}
+
+fn explain(plan: &Value) -> Result<String> {
+    let mut output = Vec::new();
+    ladyshell::presentation::plan(plan, &mut output)?;
+    Ok(String::from_utf8(output)?)
+}
+
+#[test]
+fn explanation_distinguishes_new_routes_from_unknown_history_and_narrower_rules() -> Result<()> {
+    let dev = desired("dev")?;
+    let offline = desired("verify")?;
+    let mut config = missions();
+    config["missions"]["dev"] = json!({"tools":[],"include":[],"depends_on":[],"checks":[]});
+    let legacy = desired_for(config, "dev")?;
+    let compare = |from: &Value, to: &Value| {
+        let state = json!({"context":dev["context"], "desired_inputs":from});
+        plan::plan(to, Some(&state), &json!({}))
+    };
+
+    let enabled = explain(&compare(&offline, &dev)?)?;
+    assert_eq!(enabled.matches("added ").count(), 3);
+    assert!(enabled.contains("descendants"));
+    assert!(enabled.contains("landlock-codex-only-v1"));
+    let disabled = explain(&compare(&dev, &offline)?)?;
+    assert!(disabled.contains("No network grants"));
+    assert_eq!(disabled.matches("removed rule").count(), 3);
+    assert!(!disabled.contains("SENT"));
+
+    let unknown = explain(&compare(&json!({}), &dev)?)?;
+    assert!(unknown.contains("Previous scope unknown"));
+    assert!(!unknown.contains("added "));
+    assert!(unknown.contains("/backend-api/codex/responses"));
+
+    let narrowed = explain(&compare(&legacy, &dev)?)?;
+    assert_eq!(narrowed.matches("narrower").count(), 3);
+    assert!(!narrowed.contains("added "));
+    assert!(narrowed.contains("chatgpt.com:443/**"));
+    let wider = explain(&compare(&dev, &legacy)?)?;
+    assert!(wider
+        .lines()
+        .any(|line| line.contains("wider") && line.contains("chatgpt.com:443/**")));
+    let unchanged = explain(&compare(&dev, &dev)?)?;
+    assert_eq!(unchanged.matches("unchanged").count(), 3);
+    Ok(())
+}
+
+#[test]
+fn explanation_escapes_text_and_rejects_malformed_scope() -> Result<()> {
+    let mut config = missions();
+    config["missions"]["dev"]["inference"]["check_requests"] = json!(0);
+    config["permissions"] = json!({"network":[],"filesystem":[
+        {"path":"/tmp","access":"write","justification":"build\nFAKE"},
+        {"path":"/private","access":"read","justification":"\u{1b}[2J"},
+    ]});
+    let mut desired = desired_for(config, "dev")?;
+    desired["dependency_scan"]["missing"] = json!([{"tool":"cargo","file":"build.sh"}]);
+    let mut plan = plan::plan(&desired, None, &json!({}))?;
+    let text = explain(&plan)?;
+    assert!(text.contains("The mission lacks required tools."));
+    assert!(text.contains("Check requests disabled"));
+    assert!(!text.contains("SENT"));
+    assert!(text.contains("ALLOW") && text.contains("DENY"));
+    assert!(text.contains("cargo") && text.contains("build.sh"));
+    assert!(!text.contains("\nFAKE") && !text.contains('\u{1b}'));
+    let review = plan["inference"].take();
+    assert!(explain(&plan).is_err());
+    plan["inference"] = review;
+    plan["inference"]["import_previous_edits"] = json!(true);
+    assert!(explain(&plan).is_err());
+    plan["inference"]["import_previous_edits"] = json!(false);
+    plan["network"]["previous_known"] = Value::Null;
+    assert!(explain(&plan).is_err());
+    Ok(())
 }
 
 #[test]
