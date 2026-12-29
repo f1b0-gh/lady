@@ -1,20 +1,23 @@
 # Published packages
 
-Ladyshell and its CLI are at 0.3.1. Both Ladybom libraries are at 0.1.2.
+Ladyshell and its CLI are at 0.4.0. Both Ladybom libraries are at 0.1.2.
 The Ladybom CLI, Ladyboot and Ladyhost remain at 0.1.0. Match the source
 tag to the package version when selecting recipes and documentation.
 
 ```sh
-cargo install --registry crates-io ladyshell-cli --version 0.3.1 --locked
+cargo install --registry crates-io ladyshell-cli --version 0.4.0 --locked
 ladyshell list --json
 ```
 
-See the [Ladyshell CLI guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.1/docs/ladyshell-cli.md)
-for first-run instructions and the [Rust migration notes](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.3.1/crates/ladyshell/README.md#upgrading-from-02)
-for changes to public configuration types.
+See the [Ladyshell CLI guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/ladyshell-cli.md)
+for first-run instructions and the [upgrade notes](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/ladyshell-cli.md#upgrading-from-03)
+for the Rust CLI parser change. The new [`plan --explain` option](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#review-planned-access)
+shows blockers and planned mission access. The default output stays JSON.
 
 | Package | Source | SHA-256 of the .crate archive |
 | --- | --- | --- |
+| [ladyshell-cli 0.4.0](https://crates.io/crates/ladyshell-cli/0.4.0) | [ladyshell-v0.4.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.4.0) | [`4d705310a57fbcbe56310cc5ae64cdf72bdcf07cc420e1fae94e450ab4b93810`](https://crates.io/api/v1/crates/ladyshell-cli/0.4.0) |
+| [ladyshell 0.4.0](https://crates.io/crates/ladyshell/0.4.0) | [ladyshell-v0.4.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.4.0) | [`d3315c4b5505710a1c7916258756a68321b2fef1aeb3e4550d71f5c12854a49f`](https://crates.io/api/v1/crates/ladyshell/0.4.0) |
 | [ladyshell-cli 0.3.1](https://crates.io/crates/ladyshell-cli/0.3.1) | [ladyshell-v0.3.1](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.1) | [`680d6c70b54781337802755f1dff5677214b00ef74457e659c60ae179819f3c9`](https://crates.io/api/v1/crates/ladyshell-cli/0.3.1) |
 | [ladyshell 0.3.1](https://crates.io/crates/ladyshell/0.3.1) | [ladyshell-v0.3.1](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.1) | [`1171b08ffdccc68ff8c7f6e0f75f9003b4198e5729892040adbecd3f52415965`](https://crates.io/api/v1/crates/ladyshell/0.3.1) |
 | [ladyshell-cli 0.3.0](https://crates.io/crates/ladyshell-cli/0.3.0) | [ladyshell-v0.3.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.0) | [`cb6f2b0e610a0c43bc17ee90a2e07780b7482ac769d4c5ccfb4a3d8c56d8b03a`](https://crates.io/api/v1/crates/ladyshell-cli/0.3.0) |

@@ -95,7 +95,7 @@ agent messages and exported changes as untrusted inputs.
    binds the configuration, recipes, binaries and network contract.
 2. **Review the plan.** [Planning](crates/ladyshell/src/app.rs) combines
    desired inputs, retained state and runtime observations. It saves
-   `plan.json` and `dependency-scan.json`. The source checkout's
+   `plan.json` and `dependency-scan.json`. The
    [`plan --explain` view](docs/usage.md#review-planned-access) displays
    requested access, changes and blockers. The saved plan stays the same.
 3. **Provision.** For a new operation, [apply](crates/ladyshell/src/apply.rs)
