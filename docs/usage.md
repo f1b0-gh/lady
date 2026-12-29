@@ -128,8 +128,8 @@ reconciliation; existing states are never silently migrated.
 
 ### Review planned access
 
-With the CLI built from this checkout, add `--explain` to the planning
-step above to review a mission in plain text before applying it.
+With Ladyshell 0.4.0 or later, add `--explain` to the planning step above
+to review a mission in plain text before applying it.
 
 ```sh
 ladyshell plan --explain --config "$CONFIG" --project "$PROJECT_DIR" \
