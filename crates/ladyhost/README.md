@@ -2,7 +2,7 @@
 
 Set up GitHub projects and publish/integrate signed Jujutsu candidates from the
 host. Forge tokens, signing keys and repository authority stay outside sandboxes.
-[Ladyshell](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/docs/usage.md) owns sandbox
+[Ladyshell](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.2.0/docs/usage.md) owns sandbox
 execution and source handoff.
 
 The Rust library depends on pinned upstream jjpr; it has no Ladyshell, Nickel,
@@ -33,7 +33,7 @@ the status and inspect the host record before retrying.
 The App can both push and report this result. A successful status identifies
 the publisher's assertion. It cannot prove the verifier was independent of
 the publisher. The separately identified Actions job and native human review
-are still required. The [scenario example](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/examples/ladyhost/checks.py)
+are still required. The [scenario example](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.2.0/examples/ladyhost/checks.py)
 shows the binding checks for a synthetic project and depends on its fixtures.
 
 ## Build and prerequisites
@@ -42,7 +42,7 @@ Install both executables from crates.io with stable Rust and a C compiler on
 Linux:
 
 ```sh
-cargo install --registry crates-io ladyhost --version 0.1.0 --locked --bins
+cargo install --registry crates-io ladyhost --version 0.2.0 --locked --bins
 ladyhost help
 ladyhost help init
 ```
@@ -83,11 +83,11 @@ ladyhost init --repo OWNER/REPO --app-name owner-project-host \
 ```
 
 The command prints a plan without contacting GitHub or creating state.
-After arranging the host verifier, repeat the command with `--apply`.
-**Checkout builds** also require `--ack-external-verifier` on the first
-application. This acknowledges the prerequisite. It does not configure a
-verifier or grant approval. The crates.io 0.1.0 binaries have the same
-status requirement and do not accept this flag.
+After arranging the host verifier, repeat the command with
+`--apply --ack-external-verifier`. Ladyhost 0.2.0 requires this acknowledgment
+on the first application, including when using `--spec`. The flag does not
+configure a verifier or grant approval. You can resume an existing setup
+with its saved request without repeating the acknowledgment.
 
 `--spec FILE` accepts JSON `setup::Spec` with the
 same selections and absolute paths; `--json` selects machine output. Private
@@ -167,8 +167,8 @@ New `init` setups accept these project selections:
 | `--ci-check NAME` | Actions check required for integration; defaults to `ci/ladyhost`. |
 | `--workflow-path PATH` | Repository-relative workflow path; defaults to `.github/workflows/ladyhost.yml`. |
 | `--adopt-workflow` | Preserve an existing exact-push workflow instead of generating one; select its path and check name with the preceding options. |
-| `--spec FILE` | Read a JSON `setup::Spec` instead of project flags. Use absolute host paths. Combine with `--state`, `--apply`, `--json` and the checkout acknowledgment as needed. |
-| `--ack-external-verifier` | Checkout only. Acknowledge the external App status producer on the first `init --apply`, including when using `--spec`. |
+| `--spec FILE` | Read a JSON `setup::Spec` instead of project flags. Use absolute host paths. Combine with `--state`, `--apply`, `--json` and the verifier acknowledgment as needed. |
+| `--ack-external-verifier` | Acknowledge the external App status producer on the first `init --apply`, including when using `--spec`. |
 
 For a saved setup, `init --state DIR --apply` reuses the recorded selections.
 Keep the same directory through browser consent, CI and review steps.
@@ -292,7 +292,7 @@ python3 -m unittest discover -s examples/ladyhost/scenario
 ```
 
 Tests cover refusals/recovery, App setup, publication journaling,
-signatures/approval/CI and conflict review. [Scenario instructions](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/examples/ladyhost/README.md)
+signatures/approval/CI and conflict review. [Scenario instructions](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.2.0/examples/ladyhost/README.md)
 separate synthetic tests, native jj and live fixture requirements. Passing them
 does not qualify private plans, new platforms, large projects or unattended merge.
 The Python scenario suite lives in the repository and is not part of the Cargo
@@ -302,8 +302,8 @@ Registry requirements are centralized in the root manifest: jjpr 0.45.1,
 anyhow 1.0.104, serde 1.0.229 and serde_json 1.0.154. Cargo.lock is authoritative.
 Inherited base64/windows-sys splits are maintenance debt, not blanket exceptions.
 Ladyhost maintainers review these contexts with the next jjpr/parent update,
-no later than 2027-02-06. Follow the [dependency policy](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/docs/dependencies.md)
+no later than 2027-02-06. Follow the [dependency policy](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.2.0/docs/dependencies.md)
 for exact source/version comparisons and fresh all-platform advisory coverage;
 historical publication tests do not provide a current security clearance.
 
-[Published 0.1.0 source](https://github.com/f1b0-gh/lady/tree/ladyhost-v0.1.0) · [Archive checksum](https://crates.io/api/v1/crates/ladyhost/0.1.0)
+[Published 0.2.0 source](https://github.com/f1b0-gh/lady/tree/ladyhost-v0.2.0) · [Archive checksum](https://crates.io/api/v1/crates/ladyhost/0.2.0)

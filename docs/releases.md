@@ -1,27 +1,32 @@
 # Published packages
 
-This table tracks packages published on crates.io.
-Ladyshell and its CLI are at 0.4.0. Both Ladybom libraries are at 0.1.2.
-The Ladybom CLI, Ladyboot and Ladyhost remain at 0.1.0. Match the source
-tag to the package version when selecting recipes and documentation.
+Ladyshell and its CLI are at 0.5.0 on crates.io. Ladyhost is at 0.2.0.
+Both Ladybom libraries are at 0.1.2. The Ladybom CLI and Ladyboot remain
+at 0.1.0. Match the source tag to the package version when selecting recipes
+and documentation.
 
-The [Ladyhost 0.1.1 GitHub release](https://github.com/f1b0-gh/lady/releases/tag/ladyhost-v0.1.1)
-identifies source at `a588b538159b`. On 29 December 2026 the
-[crates.io index](https://index.crates.io/la/dy/ladyhost) listed only Ladyhost
-0.1.0. Its archive checksum below applies to the 0.1.0 source.
+**Before upgrading Ladyshell**, export pending edits with your existing CLI
+and resources. Keep the old lock and state. Version 0.5.0 requires an explicit
+`sandbox.mode` and refuses writes to Git LFS paths during publication.
+Follow the [upgrade instructions](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/ladyshell-cli.md#upgrading-from-04)
+or the [first-run guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/usage.md#first-run).
 
 ```sh
-cargo install --registry crates-io ladyshell-cli --version 0.4.0 --locked
+cargo install --registry crates-io ladyshell-cli --version 0.5.0 --locked
 ladyshell list --json
 ```
 
-See the [Ladyshell CLI guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/ladyshell-cli.md)
-for first-run instructions and the [upgrade notes](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/ladyshell-cli.md#upgrading-from-03)
-for the Rust CLI parser change. The new [`plan --explain` option](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#review-planned-access)
-shows blockers and planned mission access. The default output stays JSON.
+**Before applying Ladyhost setup**, arrange the
+[external verifier](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.2.0/crates/ladyhost/README.md#before-you-enable-branch-protection).
+The first `init --apply` requires `--ack-external-verifier`. The
+[Ladyhost 0.1.1 GitHub release](https://github.com/f1b0-gh/lady/releases/tag/ladyhost-v0.1.1)
+identifies source at `a588b538159b` and has no corresponding crates.io archive.
 
 | Package | Source | SHA-256 of the .crate archive |
 | --- | --- | --- |
+| [ladyshell-cli 0.5.0](https://crates.io/crates/ladyshell-cli/0.5.0) | [ladyshell-v0.5.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.5.0) | [`6658d4587385e2028aa3b9916f80be0ccf89602f7d15a9c9ec2bb6cfe364150b`](https://crates.io/api/v1/crates/ladyshell-cli/0.5.0) |
+| [ladyshell 0.5.0](https://crates.io/crates/ladyshell/0.5.0) | [ladyshell-v0.5.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.5.0) | [`e0a78b96379f29cfa819d4aea811dfdc5cd830ce962d6222d89c32adb4f8a9b8`](https://crates.io/api/v1/crates/ladyshell/0.5.0) |
+| [ladyhost 0.2.0](https://crates.io/crates/ladyhost/0.2.0) | [ladyhost-v0.2.0](https://github.com/f1b0-gh/lady/tree/ladyhost-v0.2.0) | [`732ff658da4e63b1637390b77fbcc3b714bb17a631293b81e1c8fdc5180871b8`](https://crates.io/api/v1/crates/ladyhost/0.2.0) |
 | [ladyshell-cli 0.4.0](https://crates.io/crates/ladyshell-cli/0.4.0) | [ladyshell-v0.4.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.4.0) | [`4d705310a57fbcbe56310cc5ae64cdf72bdcf07cc420e1fae94e450ab4b93810`](https://crates.io/api/v1/crates/ladyshell-cli/0.4.0) |
 | [ladyshell 0.4.0](https://crates.io/crates/ladyshell/0.4.0) | [ladyshell-v0.4.0](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.4.0) | [`d3315c4b5505710a1c7916258756a68321b2fef1aeb3e4550d71f5c12854a49f`](https://crates.io/api/v1/crates/ladyshell/0.4.0) |
 | [ladyshell-cli 0.3.1](https://crates.io/crates/ladyshell-cli/0.3.1) | [ladyshell-v0.3.1](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.3.1) | [`680d6c70b54781337802755f1dff5677214b00ef74457e659c60ae179819f3c9`](https://crates.io/api/v1/crates/ladyshell-cli/0.3.1) |
