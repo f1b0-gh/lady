@@ -156,17 +156,17 @@ Keep both views on the host. They can include private file names.
 
 ### Mission network access
 
-**Checkout builds require `sandbox.mode` in every configuration.** Choose
+**Ladyshell 0.5.0 requires `sandbox.mode` in every configuration.** Choose
 `offline` for local checks or `inference-only` for the three model routes below.
 Choose `provider` only if you intend to give Codex and its descendants full
 REST access to all three listed hosts. Supplying a provider name alone fails.
 
-The published 0.4.0 CLI defaults to broad access if you supply a provider and
+The 0.4.0 CLI defaults to broad access if you supply a provider and
 omit both network selectors. Before upgrading, use the matching old CLI and
 resources to export any work you need with `sync`. Preserve the old state and
 lock. Select a mode and run `lock`, `plan --explain` and `apply` with a fresh
 state directory and lock path. Old provider states lack an explicit mode and
-cannot be used for execution with this checkout.
+cannot be used for execution with 0.5.0.
 
 For an inference-only mission, replace both the `sandbox` and `missions.dev`
 entries in the first example with the following fields. Select your static
@@ -677,7 +677,7 @@ Publication binds exact changed bytes/modes, disables hooks/content filters and
 pushes the exact commit with the original remote-ref lease. It cannot transfer
 Git LFS objects. Keep LFS files out of the selected edits and use a trusted
 LFS client for them. **Ladyshell 0.4.0 can commit the full file in place of
-its pointer.** Checkout builds refuse new publications that write a path
+its pointer.** Ladyshell 0.5.0 refuses new publications that write a path
 marked `filter=lfs` in the base index, working tree or candidate index.
 Review existing publication receipts before retrying an older commit.
 

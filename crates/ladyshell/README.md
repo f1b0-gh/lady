@@ -11,7 +11,7 @@ provider settings and effective policy against the approved plan. The host
 can inspect the edits, run private checks offline and decide whether to publish.
 
 For the `ladyshell` and `audit-validator` commands, see the
-[CLI guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/ladyshell-cli.md).
+[CLI guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/ladyshell-cli.md).
 
 ## Why use Ladyshell with OpenShell?
 
@@ -40,7 +40,7 @@ cd path-review
 Add this line under the existing `[dependencies]` heading in `Cargo.toml`.
 
 ```toml
-ladyshell = "=0.4.0"
+ladyshell = "=0.5.0"
 ```
 
 Replace the new application's `src/main.rs` with this code.
@@ -76,17 +76,17 @@ a file outside the host's approved selection.
 A dependency report might omit a project. When you supply a Ladybom report,
 Ladyshell scans the host's selected files independently and compares the
 entire report, including the projects and diagnostics. In the
-[report verification test](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/tests/lock_cli.rs#L87-L158),
+[report verification test](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/tests/lock_cli.rs#L92-L163),
 removing the projects causes `lock`, `plan` and `apply` to refuse the report.
 The original lock stays intact and no sandbox state is created.
 
-For a real run, follow the [native prerequisites](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#prerequisites)
+For a real run, follow the [native prerequisites](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/usage.md#prerequisites)
 for the checkout. The crate includes its compile-time audit assets.
 Supply the matching trusted Nickel and Nix recipes, runtime workspace and
 provider configuration separately. Keep credentials and publication
 authority on the host.
 
-To show the operator the [planned access](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#review-planned-access),
+To show the operator the [planned access](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/usage.md#review-planned-access),
 pass the result of `app::make_plan` to `presentation::plan(&plan, &mut writer)`.
 The renderer writes a summary to the supplied writer. It cannot tell which
 requests reached the model. Keep the output on the host because it can
@@ -111,19 +111,19 @@ continuous session invalidates it.
 
 ## Keep private checks offline
 
-In an [inference-only mission](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#mission-network-access),
+In an [inference-only mission](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/usage.md#mission-network-access),
 you can reserve private tests on the host by recording their paths, hashes
 and executable bits. When the host runs a check, Ladyshell combines those
 tests with the edited `src/lib.rs` in a fresh offline OpenShell sandbox.
-The agent can [request a check](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#offline-check-requests)
+The agent can [request a check](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/usage.md#offline-check-requests)
 and receive an acknowledgment. The host keeps the verdict and logs.
 
 Local stop and restart can still expose timing information. Sensitive
-checks require [independently verified physical separation](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/qualification/timing/README.md).
+checks require [independently verified physical separation](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/qualification/timing/README.md).
 
 ### What the network policy allowed
 
-In a [controlled experiment](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/qualification/egress/README.md#check-project-code-against-an-approved-destination),
+In a [controlled experiment](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/qualification/egress/README.md#check-project-code-against-an-approved-destination),
 a build hook, a unit test and a subprocess each tried to send a fake secret
 to three destinations. We counted what the local servers received.
 
@@ -145,7 +145,7 @@ client and credentials were synthetic. No real model received a request.
 ## Verify the exact edits before publication
 
 Passing private tests does not authorize publication. The host can require
-[both OpenShell and Firecracker checks](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#require-both-openshell-and-firecracker)
+[both OpenShell and Firecracker checks](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/usage.md#require-both-openshell-and-firecracker)
 on the same exported files and executable bits. OpenShell runs the commands
 in the host policy. A pinned Firecracker image runs its own verifier.
 Both jobs must pass and finish cleanup. Ladyshell checks both records
@@ -161,11 +161,11 @@ the exact blocked generation before deletion. Both operations preserve
 the record of uncertainty. Neither authorizes further worker execution or
 retirement of the application.
 
-See the [bounded storage guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/broker-storage.md)
-for host obligations. The optional [worker contract](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/sandbox-worker.md)
+See the [bounded storage guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/broker-storage.md)
+for host obligations. The optional [worker contract](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/sandbox-worker.md)
 keeps application adapters and task schemas outside Ladyshell.
 
-## Network mode in checkout builds
+## Upgrading from 0.4
 
 Set `sandbox.mode` to `offline`, `inference-only` or `provider`. Only the last
 choice enables full REST access on the three approved hosts. The fixed broker
@@ -174,7 +174,8 @@ Provider locks and plans now record the profile as `provider`.
 
 Before upgrading from 0.4.0, export pending edits with the matching CLI and
 resources. Retain the old state and lock. Create a new lock and review the plan
-in a fresh state directory. Checkout builds reject missing modes.
+in a fresh state directory. Ladyshell 0.5.0 rejects missing modes and
+`SandboxMode` no longer implements `Default`.
 
 ## Upgrading from 0.2
 
@@ -183,17 +184,17 @@ Use `MissionNetwork::SandboxDefault` and `None` to inherit the sandbox's network
 settings. For `config::ResolvedConfig`, use the resolver to derive `inference`
 and `offline_check_inputs` from the mission.
 
-## Version 0.4.0 guides
+## Version 0.5.0 guides
 
-[Usage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md) ·
-[Audits](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/audits/usage.md) ·
-[Development](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/development.md) ·
-[Published 0.4.0 source](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.4.0) ·
-[Archive checksum](https://crates.io/api/v1/crates/ladyshell/0.4.0)
+[Usage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/usage.md) ·
+[Audits](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/audits/usage.md) ·
+[Development](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/docs/development.md) ·
+[Published 0.5.0 source](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.5.0) ·
+[Archive checksum](https://crates.io/api/v1/crates/ladyshell/0.5.0)
 
 ## Licenses
 
 Lady's own code uses [Apache-2.0](LICENSE). The imported
-[audit validator](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/crates/ladyshell/src/audit/validator/LICENSE-MIT) and
-[audit methods](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/crates/ladyshell/resources/audit/security-audit/LICENSE) retain their MIT notices.
-[Provenance](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/crates/ladyshell/resources/audit/provenance.json) records their sources and adaptations.
+[audit validator](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/crates/ladyshell/src/audit/validator/LICENSE-MIT) and
+[audit methods](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/crates/ladyshell/resources/audit/security-audit/LICENSE) retain their MIT notices.
+[Provenance](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/crates/ladyshell/resources/audit/provenance.json) records their sources and adaptations.
