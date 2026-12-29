@@ -1,4 +1,4 @@
-//! OpenShell adapter over the shared Nickel evaluator; serialized receipts stay compatible.
+//! OpenShell configuration evaluated through the shared Nickel contract.
 use crate::{
     config::{Config, ResolvedConfig},
     error::Result,

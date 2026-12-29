@@ -6,7 +6,7 @@ use ladyshell::{
 use serde_json::json;
 use std::fs;
 fn configuration() -> ladyshell::error::Result<ladyshell::config::ResolvedConfig> {
-    Config::from_value(json!({"schema_version":1,"name":"test","sources":{"include":["audit"],"exclude":[]},"tools":{},"missions":{"dev":{"tools":[],"include":[],"depends_on":[],"checks":[]}},"sandbox":{"gateway":"g","workspace":"w","provider":"p"}}))?.resolve("dev")
+    Config::from_value(json!({"schema_version":1,"name":"test","sources":{"include":["audit"],"exclude":[]},"tools":{},"missions":{"dev":{"tools":[],"include":[],"depends_on":[],"checks":[]}},"sandbox":{"mode":"provider","gateway":"g","workspace":"w","provider":"p"}}))?.resolve("dev")
 }
 #[test]
 fn nested_evidence_module_is_preserved_but_root_reports_and_secrets_are_excluded(

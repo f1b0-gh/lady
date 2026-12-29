@@ -135,6 +135,59 @@ fn exact_export_is_committed_and_pushed_without_running_hooks_or_filters() -> Re
     Ok(())
 }
 #[test]
+fn publication_refuses_lfs_outputs_without_running_filters_or_changing_refs() -> Result {
+    for (before, after) in [
+        ("*.py filter=lfs", "*.py filter=lfs"),
+        ("*.py filter=lfs", "*.py -filter"),
+        ("*.py -filter", "*.py filter=lfs"),
+    ] {
+        let f = Fixture::new()?;
+        let attributes = f.project.join(".gitattributes");
+        fs::write(&attributes, before)?;
+        git(&f.project, &["add", ".gitattributes"])?;
+        git(&f.project, &["commit", "-m", "Set base attributes"])?;
+        let base = git(&f.project, &["rev-parse", "HEAD"])?;
+        let sentinel = f.root.path().join("FILTER_RAN");
+        git(
+            &f.project,
+            &[
+                "config",
+                "filter.lfs.clean",
+                &format!("touch '{}'", sentinel.display()),
+            ],
+        )?;
+        let prepared = Prepared::new(&f.project, &f.options)?;
+        let mut report = f.export()?;
+        if before != after {
+            fs::write(&attributes, after)?;
+            let export = f.root.path().join("export");
+            fs::write(export.join("project/.gitattributes"), after)?;
+            let manifest = export.join("manifest.json");
+            let mut value: Value = serde_json::from_slice(&fs::read(&manifest)?)?;
+            value["files"][".gitattributes"] = json!({
+                "sha256":ladyshell::files::hash(after.as_bytes()), "executable":false
+            });
+            fs::write(manifest, serde_json::to_vec(&value)?)?;
+            report["changes"]
+                .as_array_mut()
+                .ok_or("changes")?
+                .push(json!({"path":".gitattributes","action":"modify"}));
+        }
+        let error = prepared
+            .publish(&report, f.root.path())
+            .err()
+            .ok_or("LFS publication succeeded")?;
+        assert!(error.to_string().contains("Git LFS"), "{error}");
+        assert_eq!(git(&f.project, &["rev-parse", "HEAD"])?, base);
+        assert!(git(&f.remote, &["for-each-ref"])?.is_empty());
+        assert!(!f.root.path().join("publication.json").exists());
+        assert!(!f.project.join(".git/index.lock").exists());
+        assert!(!sentinel.exists());
+    }
+    Ok(())
+}
+
+#[test]
 fn dirty_checkout_and_wrong_branch_are_refused() -> Result {
     let f = Fixture::new()?;
     fs::write(f.project.join("code.py"), b"local work\n")?;

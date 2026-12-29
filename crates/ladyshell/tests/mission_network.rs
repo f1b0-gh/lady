@@ -17,7 +17,7 @@ fn missions() -> Value {
         "tools":{},"missions":{
             "dev":{"network":"inference-only","inference":{"files":{},"check_requests":2},"tools":[],"include":[],"depends_on":[],"checks":[]},
             "verify":{"network":"offline","tools":[],"include":[],"depends_on":["dev"],"checks":[["/bin/true"]]}},
-        "sandbox":{"gateway":"g","workspace":"w","provider":"test-provider"}})
+        "sandbox":{"mode":"provider","gateway":"g","workspace":"w","provider":"test-provider"}})
 }
 
 #[test]
@@ -241,6 +241,22 @@ fn explanation_distinguishes_new_routes_from_unknown_history_and_narrower_rules(
         .any(|line| line.contains("wider") && line.contains("chatgpt.com:443/**")));
     let unchanged = explain(&compare(&dev, &dev)?)?;
     assert_eq!(unchanged.matches("unchanged").count(), 3);
+    Ok(())
+}
+
+#[test]
+fn explanation_calls_out_broad_provider_access_only_for_the_legacy_profile() -> Result<()> {
+    let mut config = missions();
+    config["missions"]["dev"] = json!({"tools":[],"include":[],"depends_on":[],"checks":[]});
+    let legacy = desired_for(config, "dev")?;
+    for (desired, broad) in [
+        (legacy, true),
+        (desired("dev")?, false),
+        (desired("verify")?, false),
+    ] {
+        let output = explain(&plan::plan(&desired, None, &json!({}))?)?;
+        assert_eq!(output.contains("Full REST access"), broad, "{output}");
+    }
     Ok(())
 }
 

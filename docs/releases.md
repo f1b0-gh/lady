@@ -1,8 +1,14 @@
 # Published packages
 
+This table tracks packages published on crates.io.
 Ladyshell and its CLI are at 0.4.0. Both Ladybom libraries are at 0.1.2.
 The Ladybom CLI, Ladyboot and Ladyhost remain at 0.1.0. Match the source
 tag to the package version when selecting recipes and documentation.
+
+The [Ladyhost 0.1.1 GitHub release](https://github.com/f1b0-gh/lady/releases/tag/ladyhost-v0.1.1)
+identifies source at `a588b538159b`. On 29 December 2026 the
+[crates.io index](https://index.crates.io/la/dy/ladyhost) listed only Ladyhost
+0.1.0. Its archive checksum below applies to the 0.1.0 source.
 
 ```sh
 cargo install --registry crates-io ladyshell-cli --version 0.4.0 --locked

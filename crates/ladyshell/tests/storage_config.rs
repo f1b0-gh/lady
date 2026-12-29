@@ -5,7 +5,7 @@ fn optional_storage_survives_resolution_with_exact_validated_caps(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let base = json!({"schema_version":1,"name":"fixture", "sources":{"include":[],"exclude":[]},
         "tools":{},"missions":{"dev":{"tools":[],"include":[],"depends_on":[],"checks":[]}},
-        "sandbox":{"gateway":"g","workspace":"w","provider":"p"}});
+        "sandbox":{"mode":"provider","gateway":"g","workspace":"w","provider":"p"}});
     let old = serde_json::to_value(Config::from_value(base.clone())?.resolve("dev")?)?;
     assert!(old.get("storage").is_none());
     let profile = json!({"control":{"bytes":65536,"inodes":32},

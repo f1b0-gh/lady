@@ -41,7 +41,7 @@ fn explanation_preserves_saved_plan_json_and_blocked_status() -> Result<(), Box<
                 inference={{check_requests=2,files={{"test_private.py"={{sha256="{}",executable=false}}}}}},
             }},
             permissions={{network=[{{tool="codex",host="{host}",port=443,justification="Model requests"}}],filesystem=[]}},
-            sandbox={{gateway="openshell",workspace="default",provider="fixture"}},
+            sandbox={{gateway="openshell",workspace="default",mode="inference-only",provider="fixture"}},
         }}"#,
                 ladyshell::files::hash(source)
             ),

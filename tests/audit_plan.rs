@@ -27,7 +27,7 @@ fn config_rejects_weak_limits_and_plan_does_not_execute_or_modify_state(
     fs::create_dir_all(project.join("src"))?;
     fs::create_dir(&state)?;
     fs::write(project.join("src/file.rs"), "project data, never execute")?;
-    let v = json!({"schema_version":2,"sandbox_name":"existing","sandbox_id":"id","policy_hash":"hash","codex_binary":"/bin/codex","owner":"owner","desired_hash":"hash","image_id":"image","project_snapshot":project,"build_dir":"/build","context":{"gateway":"openshell","workspace":"default"},"desired_inputs":{"project":project,"evaluated":{"config":{"audit":audit_config(),"sources":{"include":["src"],"exclude":[]}}}}});
+    let v = json!({"schema_version":2,"sandbox_name":"existing","sandbox_id":"id","policy_hash":"hash","codex_binary":"/bin/codex","owner":"owner","desired_hash":"hash","image_id":"image","project_snapshot":project,"build_dir":"/build","context":{"gateway":"openshell","workspace":"default"},"desired_inputs":{"project":project,"evaluated":{"config":{"sandbox":{"mode":"provider","provider":"fixture"},"audit":audit_config(),"sources":{"include":["src"],"exclude":[]}}}}});
     let bytes = serde_json::to_vec(&v)?;
     fs::write(state.join("state.json"), &bytes)?;
     for op in ["plan", "run"] {
@@ -85,7 +85,7 @@ fn inference_audit_refuses_host_changes_outside_the_locked_review() -> Result<()
             "inference":{"files":pins,"check_requests":0},
             "tools":[],"include":[],"depends_on":[],"checks":[]}},
         "audit":audit_config(),
-        "sandbox":{"gateway":"local","workspace":"default","provider":"fixture"}
+        "sandbox":{"mode":"inference-only","gateway":"local","workspace":"default","provider":"fixture"}
     }))?
     .resolve("test")?;
     let evaluated = ladyshell::nickel::Evaluated {

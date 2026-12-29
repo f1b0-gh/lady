@@ -198,7 +198,7 @@ impl Backend {
             );
             let desired = &state["desired_inputs"];
             let config = &desired["evaluated"]["config"];
-            let mode = crate::config::sandbox_mode(config)?;
+            let mode = crate::config::runtime_mode(state)?;
             if mode == crate::config::SandboxMode::InferenceOnly
                 || desired["environment_lock"].get("network").is_some()
             {
@@ -206,13 +206,7 @@ impl Backend {
             }
             if mode == crate::config::SandboxMode::Offline {
                 ensure!(
-                    state["sandbox_mode"] == "offline",
-                    "Offline runtime mode mismatch"
-                );
-                ensure!(
-                    state["desired_inputs"]["evaluated"]["config"]["sandbox"]
-                        .get("provider")
-                        .is_none(),
+                    config["sandbox"].get("provider").is_none(),
                     "Offline mode forbids providers"
                 );
                 let name = text(state, "sandbox_name")?;
@@ -226,8 +220,7 @@ impl Backend {
             } else if mode == crate::config::SandboxMode::InferenceOnly {
                 let provider = text(&config["sandbox"], "provider")?;
                 ensure!(
-                    state["sandbox_mode"] == "inference-only"
-                        && state["inference_provider"] == provider,
+                    state["inference_provider"] == provider,
                     "Inference runtime mode mismatch"
                 );
                 self.validate_inference_policy(
@@ -237,10 +230,6 @@ impl Backend {
                     &observed,
                 )?;
             } else {
-                ensure!(
-                    state.get("sandbox_mode").is_none(),
-                    "Unexpected runtime mode"
-                );
                 self.validate_policy(text(state, "sandbox_name")?, text(state, "codex_binary")?)?;
             }
         }

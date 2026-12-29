@@ -61,7 +61,7 @@ fn auth_rejects_raw_tokens_bad_uuid_and_symlink_ancestors() -> Result<(), Box<dy
 #[test]
 fn native_arguments_preserve_shell_and_resume_contract() -> Result<(), Box<dyn std::error::Error>> {
     let backend = Backend::new(&json!({"gateway":"local", "workspace":"default"}))?;
-    let state = json!({"sandbox_name":"test", "codex_binary":"/usr/local/bin/codex"});
+    let state = json!({"sandbox_name":"test","sandbox_mode":"provider","desired_inputs":{"evaluated":{"config":{"sandbox":{"mode":"provider","provider":"fixture"}}}}, "codex_binary":"/usr/local/bin/codex"});
     let shell = interactive::command(&backend, &state, Kind::Shell, None)?;
     let args: Vec<_> = shell
         .get_args()
@@ -97,7 +97,7 @@ fn continuous_resume_uses_explicit_context_instead_of_unbound_history(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let backend = Backend::new(&json!({"gateway":"local", "workspace":"default"}))?;
     for epoch in [0, 1, 32] {
-        let state = json!({"sandbox_name":"test", "codex_binary":"/usr/local/bin/codex",
+        let state = json!({"sandbox_name":"test","sandbox_mode":"provider","desired_inputs":{"evaluated":{"config":{"sandbox":{"mode":"provider","provider":"fixture"}}}}, "codex_binary":"/usr/local/bin/codex",
             "continuous":{"epoch":epoch}});
         let command = interactive::command(&backend, &state, Kind::Resume, Some(ACCOUNT))?;
         let args: Vec<_> = command
@@ -120,7 +120,7 @@ fn guarded_state() -> Result<serde_json::Value, Box<dyn std::error::Error>> {
             "tools":{},"missions":{"test":{"network":"inference-only",
                 "inference":{"files":{},"check_requests":1},
                 "tools":[],"include":[],"depends_on":[],"checks":[]}},
-            "sandbox":{"gateway":"local","workspace":"default","provider":"fixture"}
+            "sandbox":{"mode":"inference-only","gateway":"local","workspace":"default","provider":"fixture"}
         }))?
         .resolve("test")?,
         modules_sha256: Default::default(),
@@ -327,7 +327,7 @@ fn run_fixture(root: &Path) -> Result<std::path::PathBuf, Box<dyn std::error::Er
     fs::write(
         state.join("state.json"),
         serde_json::to_vec(
-            &json!({"schema_version":2,"sandbox_name":"test","sandbox_id":"id","policy_hash":"hash","codex_binary":binary,"owner":"owner","owner_label":"ladyshell.owner","desired_hash":"desired","image_id":"image","project_snapshot":"snapshot","build_dir":root,"context":{"gateway":"local","workspace":"default"}}),
+            &json!({"schema_version":2,"sandbox_name":"test","sandbox_mode":"provider","desired_inputs":{"evaluated":{"config":{"sandbox":{"mode":"provider","provider":"fixture"}}}},"sandbox_id":"id","policy_hash":"hash","codex_binary":binary,"owner":"owner","owner_label":"ladyshell.owner","desired_hash":"desired","image_id":"image","project_snapshot":"snapshot","build_dir":root,"context":{"gateway":"local","workspace":"default"}}),
         )?,
     )?;
     fs::write(

@@ -6,7 +6,7 @@ use serde_json::json;
 #[test]
 fn blocks_missing_tools_and_policy_drift_and_rejects_stale_plan(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let desired = json!({"context":{"gateway":"g","workspace":"w"},"dependency_scan":{"complete":true,"missing":[]}});
+    let desired = json!({"evaluated":{"config":{"sandbox":{"mode":"offline"}}},"context":{"gateway":"g","workspace":"w"},"dependency_scan":{"complete":true,"missing":[]}});
     let observed = json!({"sandbox":null,"image_exists":false});
     let p = plan(&desired, None, &observed)?;
     assert_eq!(p["actions"], json!(["build_image", "create_sandbox"]));

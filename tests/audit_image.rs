@@ -19,7 +19,7 @@ fn evaluated() -> Result<Evaluated, Box<dyn Error>> {
             "sources": {"include": ["src", "Cargo.toml"], "exclude": []},
             "tools": {"rust": {"version": "1.99.1", "phase": "runtime"}},
             "checks": [], "resolved_missions": ["dev"],
-            "sandbox": {"gateway": "test", "workspace": "default", "provider": "test"},
+            "sandbox": {"mode":"provider","gateway": "test", "workspace": "default", "provider": "test"},
             "permissions": {"network": [], "filesystem": []},
             "image": {"backend": "nix", "profile": "openshell-native", "platform": "x86_64-linux"},
             "sync": {"mode": "files", "destination": "exports"},
@@ -473,7 +473,7 @@ fn native_nix_evaluation_preserves_image_identity_and_refuses_wrong_toolchain(
     let config = dir.path().join("config.json");
     fs::write(
         &config,
-        br#"{"name":"catalogue-fixture","tools":{"rust":{"version":"1.99.1"},"node":{"version":"24.22.2"}}}"#,
+        br#"{"name":"catalogue-fixture","sandbox":{"mode":"offline"},"tools":{"rust":{"version":"1.99.1"},"node":{"version":"24.22.2"}}}"#,
     )?;
     let codex = dir.path().join("codex");
     fs::write(&codex, b"\x7fELFfixture")?;
@@ -575,7 +575,10 @@ in { inherit (built) config;
         value["metadata"]["codex_binary"],
         format!("{}/bin/codex", value["codex"].as_str().ok_or("codex")?)
     );
-    fs::write(&config, br#"{"tools":{"rust":{"version":"0.0.1"}}}"#)?;
+    fs::write(
+        &config,
+        br#"{"name":"catalogue-fixture","sandbox":{"mode":"offline"},"tools":{"rust":{"version":"0.0.1"}}}"#,
+    )?;
     let failure = eval()?;
     assert!(!failure.status.success());
     assert!(

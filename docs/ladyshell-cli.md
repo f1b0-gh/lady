@@ -50,10 +50,16 @@ ladyshell status --state "$STATE_DIR"
 ## Start a new environment
 
 Follow the [0.4.0 first-run guide](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#first-run)
-to prepare the native tools, gateway and provider. Use the trusted
+to prepare the native tools and gateway. Use the trusted
 [ladyshell-v0.4.0 source tree](https://github.com/f1b0-gh/lady/tree/ladyshell-v0.4.0)
 for `--resources`. Cargo installs the binaries separately from the Nickel
 and Nix recipes. Keep the state directory outside the project.
+
+For the guide's Python check, start [offline](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#offline-native-workloads).
+Replace `provider = "your-provider"` in the 0.4.0 example with
+`mode = "offline"`. Both Codex binaries are still required. Keeping the
+provider and omitting both network selectors gives Codex and its descendants
+full REST access to three OpenAI hosts.
 
 1. Use `lock` to record the selected inputs. If you supply a Ladybom
    inventory, Ladyshell checks it against the files you selected. A report

@@ -92,7 +92,7 @@ let
     paths = requested ++ [ pkgs.bashInteractive pkgs.coreutils pkgs.findutils
       pkgs.gnugrep pkgs.gnused pkgs.gawk pkgs.diffutils networkTools.git networkTools.curl
       pkgs.gnutar pkgs.gzip python pkgs.cacert codex runtime ]
-      ++ pkgs.lib.optional ((cfg.sandbox.mode or "") == "inference-only") inferenceGuard;
+      ++ pkgs.lib.optional (cfg.sandbox.mode == "inference-only") inferenceGuard;
     pathsToLink = [ "/bin" "/etc" ];
   };
   audit = builtins.path { path = auditPath; name = "ladyshell-audit-skills"; };
@@ -100,7 +100,8 @@ let
   runtimeRoots = [ base ]
     ++ pkgs.lib.optional (nativeLibraries != []) nativeSupport
     ++ pkgs.lib.optional (dependencies != null) dependencies.bundle;
-in (pkgs.dockerTools.buildLayeredImage {
+in assert builtins.elem cfg.sandbox.mode [ "offline" "inference-only" "provider" ];
+(pkgs.dockerTools.buildLayeredImage {
   name = "ladyshell-${cfg.name}";
   tag = "nix";
   contents = runtimeRoots;

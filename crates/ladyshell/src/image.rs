@@ -320,9 +320,7 @@ pub fn build(desired: &Value, directory: &Path, migration: Option<&Value>) -> Re
     let policy = policy::requested(&desired["evaluated"]["config"], &binary)?;
     environment_lock::atomic_json(&policy_path, &policy)?;
     let mut result = json!({"image_id":image_id,"archive":archive,"policy_path":policy_path,"build_dir":out,"project_snapshot":source,"host_sources":actual,"codex_binary":binary,"dependencies":dependencies});
-    if config.sandbox.mode != crate::config::SandboxMode::Provider {
-        result["sandbox_mode"] = json!(config.sandbox.mode);
-    }
+    result["sandbox_mode"] = json!(config.sandbox.mode);
     if config.sandbox.mode == crate::config::SandboxMode::InferenceOnly {
         result["inference_provider"] = json!(config.sandbox.provider);
     }
@@ -391,7 +389,7 @@ mod tests {
             "tools":{},"missions":{"test":{"network":"inference-only",
                 "inference":{"files":pins,"check_requests":0},
                 "tools":[],"include":[],"depends_on":[],"checks":[]}},
-            "sandbox":{"gateway":"local","workspace":"default","provider":"fixture"}
+            "sandbox":{"mode":"provider","gateway":"local","workspace":"default","provider":"fixture"}
         }))?
         .resolve("test")?;
         let desired = json!({"project":host.path(),"sources":pins});

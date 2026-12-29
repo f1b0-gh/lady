@@ -235,9 +235,11 @@ confinement and provider configuration before changing the pin. See
 [GitHub Actions](../.github/workflows/ci.yml) runs the checks above on pushes to
 `main`, pull requests and manual dispatches. It uses Ubuntu 22.04 and the pinned
 `nix#ci` development shell, prepares both Nickel evaluators, then runs Cargo
-offline after explicit dependency acquisition. It also runs the Python suites
-above. The independent Ladybom package job uses the same pinned Rust toolchain
-and qualifies the archives without preparing Nickel or LadybugDB.
+offline after explicit dependency acquisition. The workspace job also runs the
+[offline qualification suites](../qualification/README.md) for network access,
+timing, isolation, scaling and the jailer. They check the test harness with
+synthetic inputs. The independent Ladybom package job uses the same pinned Rust
+toolchain and qualifies the archives without preparing Nickel or LadybugDB.
 
 Two other jobs use the locked Nix toolchain with sandboxing enabled. The graph job
 installs the official LadybugDB 0.17.1 Linux CLI archive, verifies its pinned

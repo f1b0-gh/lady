@@ -4,7 +4,7 @@ let
   cfg = builtins.fromJSON (builtins.readFile configPath);
   checked = cfg.image.backend == "nix" && cfg.image.profile == "openshell-worker-v1"
     && cfg.image.platform == "x86_64-linux" && cfg.tools == {} && cfg.checks == []
-    && !(cfg.sandbox ? provider) && cfg ? storage
+    && cfg.sandbox.mode == "offline" && !(cfg.sandbox ? provider) && cfg ? storage
     && !(cfg ? dependencies) && !(cfg ? audit)
     && cfg.permissions.network == [] && cfg.permissions.filesystem == [];
   broker = pkgs.runCommand "ladyshell-sandbox-worker" {

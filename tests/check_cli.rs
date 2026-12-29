@@ -21,7 +21,7 @@ impl Fixture {
         let root = tempfile::tempdir()?;
         ladyshell::state::create_directory(&root.path().join("state"))?;
         let binary = "/nix/store/00000000000000000000000000000000-ladyshell-codex/bin/codex";
-        let state = json!({"schema_version":2,"sandbox_name":"test","sandbox_id":"id","policy_hash":"hash","codex_binary":binary,"owner":"owner","desired_hash":"desired","image_id":"image","project_snapshot":"snapshot","build_dir":"build","context":{"gateway":"test","workspace":"default"},"desired_inputs":{"evaluated":{"config":{"checks":checks,"sandbox":{"provider":"test-provider"}}}}});
+        let state = json!({"schema_version":2,"sandbox_mode":"provider","sandbox_name":"test","sandbox_id":"id","policy_hash":"hash","codex_binary":binary,"owner":"owner","desired_hash":"desired","image_id":"image","project_snapshot":"snapshot","build_dir":"build","context":{"gateway":"test","workspace":"default"},"desired_inputs":{"evaluated":{"config":{"checks":checks,"sandbox":{"mode":"provider","provider":"test-provider"}}}}});
         let fixture = Self { root, state };
         fixture.save()?;
         fixture.write("observed.json", &json!({"id":"id","phase":"Ready","configuration_admission":{"state":"accepted","policy_hash":"hash"},"labels":{"ladyshell.owner":"owner"}}))?;
@@ -189,6 +189,31 @@ fn checks_reject_missing_or_malformed_configuration_before_execution() -> Result
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert!(String::from_utf8(output.stderr)?.contains("State is missing"));
     assert!(fixture.no_execution());
+    Ok(())
+}
+
+#[test]
+fn checks_require_explicit_modes_in_config_and_runtime_state() -> Result {
+    for (config, runtime) in [(false, false), (true, false), (false, true)] {
+        let mut fixture = Fixture::new(json!([["fixture-pass"]]))?;
+        if !config {
+            fixture.state["desired_inputs"]["evaluated"]["config"]["sandbox"]
+                .as_object_mut()
+                .ok_or("sandbox")?
+                .remove("mode");
+        }
+        if !runtime {
+            fixture
+                .state
+                .as_object_mut()
+                .ok_or("state")?
+                .remove("sandbox_mode");
+        }
+        fixture.save()?;
+        let output = fixture.command().output()?;
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(fixture.no_execution());
+    }
     Ok(())
 }
 
@@ -535,7 +560,7 @@ fn inference_checks_require_a_locked_route_and_one_selected_provider() -> Result
         config: ladyshell::config::Config::from_value(json!({
             "schema_version":1,"name":"project","sources":{"include":[],"exclude":[]}, "tools":{},
             "missions":{"dev":{"network":"inference-only","inference":{"files":{},"check_requests":1},"tools":[],"include":[],"depends_on":[],"checks":[["fixture-pass"]]}},
-            "sandbox":{"gateway":"test","workspace":"default","provider":"test-provider"}
+            "sandbox":{"mode":"inference-only","gateway":"test","workspace":"default","provider":"test-provider"}
         }))?.resolve("dev")?,
         modules_sha256: Default::default(), schema_sha256:"fixture".into(),
         flake_lock_sha256:"fixture".into(), evaluator:"fixture".into(),
@@ -681,7 +706,7 @@ fn submission_rejects_verifier_options_and_dispatch_requires_an_explicit_backend
 
 #[test]
 fn inference_refuses_arbitrary_commands_before_contacting_the_gateway() -> Result {
-    for top in ["inference-only", "legacy-provider"] {
+    for top in ["inference-only", "provider"] {
         let mut fixture = Fixture::new(json!([]))?;
         fixture.state["sandbox_mode"] = json!(top);
         fixture.state["desired_inputs"]["evaluated"]["config"]["sandbox"]["mode"] =

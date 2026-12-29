@@ -71,7 +71,7 @@ fn inputs(host: &Path, provider: &str, pins: &Value, limit: u8) -> TestResult<Va
     let config=Config::from_value(json!({"schema_version":1,"name":"fixture","sources":{"include":["export.c"],"exclude":[]},
         "tools":{},"missions":{"test":{"network":"inference-only","inference":{"files":pins,"check_requests":limit},
         "tools":[],"include":[],"depends_on":[],"checks":[["/bin/sh","-c","echo SECRET && grep -qx frozen sample"]]}},
-        "sandbox":{"gateway":"openshell","workspace":"default","provider":provider}}))?.resolve("test")?;
+        "sandbox":{"mode":"inference-only","gateway":"openshell","workspace":"default","provider":provider}}))?.resolve("test")?;
     let evaluated = Evaluated {
         config,
         modules_sha256: Default::default(),

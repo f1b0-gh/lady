@@ -441,7 +441,7 @@ fn apply_selected(
         let binary = text(&build, "codex_binary")?;
         let requested = crate::policy::requested(config, binary)?;
         ensure!(
-            build.get("sandbox_mode") == config["sandbox"].get("mode"),
+            build["sandbox_mode"] == config["sandbox"]["mode"],
             "Build mode differs from the reviewed mission"
         );
         match crate::config::sandbox_mode(config)? {
@@ -550,22 +550,20 @@ impl Driver for NativeDriver {
         )?)?;
         let mode = crate::config::sandbox_mode(config)?;
         ensure!(
-            policy == crate::policy::requested(config, text(build, "codex_binary")?)?,
+            build["sandbox_mode"] == config["sandbox"]["mode"]
+                && policy == crate::policy::requested(config, text(build, "codex_binary")?)?,
             "Authored policy differs from the reviewed mission"
         );
         if mode == crate::config::SandboxMode::Offline {
             ensure!(
-                config["sandbox"].get("provider").is_none() && build["sandbox_mode"] == "offline",
+                config["sandbox"].get("provider").is_none(),
                 "Offline creation inputs differ"
             );
         } else {
             let provider = text(&config["sandbox"], "provider")?;
             ensure!(
-                (mode == crate::config::SandboxMode::Provider
-                    && build.get("sandbox_mode").is_none())
-                    || (mode == crate::config::SandboxMode::InferenceOnly
-                        && build["sandbox_mode"] == "inference-only"
-                        && build["inference_provider"] == provider),
+                mode == crate::config::SandboxMode::Provider
+                    || build["inference_provider"] == provider,
                 "Online creation inputs differ"
             );
             self.backend.verify_provider(provider)?;
@@ -617,7 +615,7 @@ impl Driver for NativeDriver {
                 &observed,
             )
         } else {
-            ensure!(build.get("sandbox_mode").is_none(), "Unknown sandbox mode");
+            ensure!(build["sandbox_mode"] == "provider", "Unknown sandbox mode");
             self.validate(name, text(build, "codex_binary")?)
         }
     }

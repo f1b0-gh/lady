@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 fn environment_input() -> Value {
     json!({"schema_version":2,"context":{"gateway":"test","workspace":"default"},
-        "evaluated":{"config":{"sources":{"include":["src"],"exclude":[]},"tools":{"python":{"version":"3.12.15"}},"mission":"dev"}},
+        "evaluated":{"config":{"sandbox":{"mode":"offline"},"sources":{"include":["src"],"exclude":[]},"tools":{"python":{"version":"3.12.15"}},"mission":"dev"}},
         "environment_lock":{"schema_version":1,"recipes_sha256":{"image.nix":"a".repeat(64)}},
         "artifacts":{"ladyshell":{"sha256":"a".repeat(64)},"codex":{"sha256":"b".repeat(64)},"codex-code-mode-host":{"sha256":"c".repeat(64)}},
         "sources":{"src/app.py":{"sha256":"a".repeat(64),"executable":false}},

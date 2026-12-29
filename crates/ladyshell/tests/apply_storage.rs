@@ -48,7 +48,7 @@ impl Driver for Unsupported {
 fn desired() -> Value {
     json!({"context":{"gateway":"g","workspace":"w"},
         "dependency_scan":{"complete":true,"missing":[]},
-        "evaluated":{"config":{"sandbox":{"provider":"p"},
+        "evaluated":{"config":{"sandbox":{"mode":"provider","provider":"p"},
             "storage":{"control":{"bytes":65536,"inodes":32},
                 "artifacts":{"bytes":262144,"inodes":64},
                 "incoming":{"bytes":262144,"inodes":64}},
@@ -245,7 +245,7 @@ fn storage_is_retained_before_creation_and_rechecked_after_partial_publication()
 fn broker_publication_recovers_without_native_provider_or_codex_fields() -> Result<()> {
     let root = tempfile::tempdir()?;
     let mut desired = desired();
-    desired["evaluated"]["config"]["sandbox"] = json!({});
+    desired["evaluated"]["config"]["sandbox"] = json!({"mode":"offline"});
     desired["evaluated"]["config"]["image"] =
         serde_json::to_value(ladyshell::config::Image::broker())?;
     save_plan(root.path(), &desired)?;
@@ -275,7 +275,7 @@ fn broker_publication_recovers_without_native_provider_or_codex_fields() -> Resu
 fn broker_original_inputs_survive_failed_validation_before_state_publication() -> Result<()> {
     let root = tempfile::tempdir()?;
     let mut desired = desired();
-    desired["evaluated"]["config"]["sandbox"] = json!({});
+    desired["evaluated"]["config"]["sandbox"] = json!({"mode":"offline"});
     desired["evaluated"]["config"]["image"] =
         serde_json::to_value(ladyshell::config::Image::broker())?;
     save_plan(root.path(), &desired)?;
@@ -305,7 +305,7 @@ fn broker_original_inputs_survive_failed_validation_before_state_publication() -
 fn interrupted_publication_keeps_original_result_when_revalidation_fails() -> Result<()> {
     let root = tempfile::tempdir()?;
     let mut desired = desired();
-    desired["evaluated"]["config"]["sandbox"] = json!({});
+    desired["evaluated"]["config"]["sandbox"] = json!({"mode":"offline"});
     desired["evaluated"]["config"]["image"] =
         serde_json::to_value(ladyshell::config::Image::broker())?;
     save_plan(root.path(), &desired)?;
@@ -344,7 +344,7 @@ fn approved_plan_is_required_before_effects_and_during_interrupted_recovery() ->
         let root = project_temp()?;
         let mut desired = desired();
         if broker {
-            desired["evaluated"]["config"]["sandbox"] = json!({});
+            desired["evaluated"]["config"]["sandbox"] = json!({"mode":"offline"});
             desired["evaluated"]["config"]["image"] =
                 serde_json::to_value(ladyshell::config::Image::broker())?;
         }

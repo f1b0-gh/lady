@@ -20,9 +20,9 @@ owners.
 | Tool | Use it to | Guide |
 | --- | --- | --- |
 | **Ladybom** | Inventory Cargo, Python, npm and Go source metadata; export SBOMs; inspect dependency graphs and supplied security advisories | [CLI](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/crates/ladybom-cli/README.md) · [Rust API](https://github.com/f1b0-gh/lady/blob/ladybom-v0.1.0/crates/ladybom/README.md) |
-| **Ladyshell** | Set a coding agent's permissions, run it in OpenShell and verify its edits before publication | [Usage](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md) · [Rust API](crates/ladyshell/README.md) |
+| **Ladyshell** | Run Codex in OpenShell and verify edits with private offline checks | [First run](docs/usage.md#first-run) · [Rust API](crates/ladyshell/README.md) |
 | **Ladyboot** | Describe system needs in Nickel and build bootc OS images with Nix | [Profiles and images](https://github.com/f1b0-gh/lady/blob/ladyboot-v0.1.0/crates/ladyboot/README.md) |
-| **Ladyhost** | Keep GitHub credentials and signing keys on the host; publish and integrate reviewed Jujutsu commits | [Host workflow](https://github.com/f1b0-gh/lady/blob/ladyhost-v0.1.0/crates/ladyhost/README.md) |
+| **Ladyhost** | Keep GitHub credentials and signing keys on the host and integrate reviewed Jujutsu commits | [Host workflow and verifier prerequisite](crates/ladyhost/README.md#before-you-enable-branch-protection) |
 
 ## Start with an inventory
 
@@ -66,8 +66,8 @@ It also explains how Ladyboot builds and verifies a system image.
    Ladyhost performs forge and signing operations on the host, then verifies the
    selected commits and review policy before integration.
 
-**Ladyshell is a security control plane for AI coding agents.** For example,
-an agent updating a dependency may need a model connection while the
+**Ladyshell controls what Codex can access in OpenShell.** For example,
+Codex may need a model connection to update a dependency while the
 compatibility tests must stay private. OpenShell runs the agent's sandbox.
 Ladyshell lets the host run those tests on an
 [offline copy of the edits](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#offline-check-requests).
@@ -90,8 +90,8 @@ cd lady
 cargo build --workspace --locked
 ```
 
-This builds the tools as separate executables. For a first sandbox, follow the
-[Ladyshell starting path](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.4.0/docs/usage.md#first-run).
+This builds the tools as separate executables. Start with an
+[offline Ladyshell sandbox](docs/usage.md#first-run).
 
 Cargo uses the published `nickel-util =0.1.0` release pinned in `Cargo.lock`.
 No sibling checkout is required. See the [build guide](docs/development.md)
@@ -99,7 +99,7 @@ for test prerequisites, required checks and known dependency findings.
 
 See the component guides for usage and validation details.
 
-[Documentation](docs/README.md) · [Contributor rules](AGENTS.md)
+[Documentation](docs/README.md) · [Contributor rules](AGENTS.md) · [Report a security issue](SECURITY.md)
 
 ## License
 

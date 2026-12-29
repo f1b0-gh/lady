@@ -45,6 +45,11 @@ fn lock_cli_hashes_artifacts_without_running_project_checks(
     let receipt: serde_json::Value = serde_json::from_slice(&fs::read(lock)?)?;
     assert_eq!(receipt["configuration"]["config"]["mission"], "dev");
     assert_eq!(
+        receipt["configuration"]["config"]["sandbox"]["mode"],
+        "provider"
+    );
+    assert_eq!(receipt["network"]["profile"], "provider");
+    assert_eq!(
         receipt["artifacts_sha256"]["codex"]
             .as_str()
             .ok_or("Invalid fixture: missing value")?
@@ -193,7 +198,7 @@ fn inference_lock_and_preparation_select_only_exact_reviewed_bytes(
             network="inference-only", tools=[], checks=[], depends_on=[], include=[],
             inference={{check_requests=2,files={{"src/allowed.txt"={{sha256="{}",executable=false}}}}}},
         }},
-        sandbox={{gateway="openshell",workspace="default",provider="fixture"}},
+        sandbox={{gateway="openshell",workspace="default",mode="inference-only",provider="fixture"}},
     }}"#,
             ladyshell::files::hash(safe)
         ),

@@ -5,7 +5,7 @@ fn config() -> Value {
       "tools":{"zig":{"version":"0.17.0"},"node":{"version":"24.21.0"}},
       "missions":{"dev":{"tools":["zig"],"include":[],"depends_on":[],"checks":[["zig","build"]]},
        "audit":{"tools":["node"],"include":["audit directory"],"depends_on":["dev"],"checks":[["node","--test"]]}},
-      "sandbox":{"gateway":"openshell","workspace":"default","provider":"codex"}})
+      "sandbox":{"mode":"provider","gateway":"openshell","workspace":"default","provider":"codex"}})
 }
 #[test]
 fn cli_accepts_ten_commands_and_paths_with_spaces() -> Result<(), Box<dyn std::error::Error>> {

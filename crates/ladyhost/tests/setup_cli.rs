@@ -36,6 +36,64 @@ fn cli_plan_requires_no_provider_credentials_and_has_no_filesystem_effects() {
     fs::remove_dir_all(root).unwrap();
 }
 #[test]
+fn new_setup_requires_an_external_verifier_before_creating_state() {
+    let root = std::env::temp_dir().join(format!("ladyhost-verifier-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let state = root.join("state");
+    let spec = root.join("spec.json");
+    let workspace = root.join("workspace");
+    fs::create_dir(&workspace).unwrap();
+    fs::write(
+        &spec,
+        json!({
+            "schema_version":1, "repository":"owner/project", "workspace":workspace,
+            "target":"main", "app_name":"project-host", "checks":[["true"]],
+            "gh":"/not/installed/gh", "jj":"/not/installed/jj"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let init = |options: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_ladyhost"))
+            .args(["init", "--state"])
+            .arg(&state)
+            .arg("--json")
+            .args(options)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        )
+    };
+    let path = spec.to_str().unwrap();
+    let (status, plan) = init(&["--spec", path]);
+    assert_eq!(status, Some(0));
+    assert_eq!(plan["external_verifier"]["context"], "fixture/verify");
+    assert_eq!(plan["external_verifier"]["source"], "publisher_app");
+    let (status, refusal) = init(&["--spec", path, "--apply"]);
+    assert_eq!(status, Some(1));
+    let reason = refusal["reason"].as_str().unwrap();
+    assert!(reason.contains("fixture/verify") && reason.contains("--ack-external-verifier"));
+    assert!(!state.exists());
+    let (status, acknowledged) = init(&["--spec", path, "--apply", "--ack-external-verifier"]);
+    assert_eq!(status, Some(1));
+    assert!(
+        acknowledged["reason"]
+            .as_str()
+            .unwrap()
+            .contains("gh executable")
+    );
+    assert!(state.join("request.json").exists());
+    let (status, resumed) = init(&["--apply"]);
+    assert_eq!(status, Some(1));
+    assert_eq!(resumed["reason"], acknowledged["reason"]);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn credential_helper_refusal_prevents_personal_fallback() {
     let out = Command::new(env!("CARGO_BIN_EXE_ladyhost"))
         .args(["credential", "/nonexistent/ladyhost.json", "get"])
