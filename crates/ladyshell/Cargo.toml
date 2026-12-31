@@ -10,7 +10,7 @@ readme = "README.md"
 include = ["Cargo.toml", "README.md", "LICENSE", "src/**", "resources/**", "tests/**"]
 
 [dependencies]
-rusqlite = { version = "=0.41.1", default-features = false, features = ["bundled"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
 ladybom.workspace = true
 nickel-util.workspace = true
 unicode-normalization.workspace = true
