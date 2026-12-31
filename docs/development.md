@@ -3,7 +3,7 @@
 ## Prerequisites
 
 Lady targets Linux, including Ladybom's use of `/proc/self/fd`. Building the
-workspace requires stable Rust and a C compiler. Nix recipes currently select
+workspace uses Rust 1.101.0 and a C compiler. Nix recipes currently select
 `x86_64-linux`; this is not a claim of other-platform qualification.
 
 Cargo uses `target/` in Lady. If your shell sets a target directory for another

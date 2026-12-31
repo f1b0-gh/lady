@@ -14,6 +14,7 @@
       OPENSSL_LIB_DIR = "${pkgs.lib.getLib openssl}/lib";
       OPENSSL_INCLUDE_DIR = "${pkgs.lib.getDev openssl}/include";
     };
+    developmentRust = import ./development-rust.nix { inherit pkgs; };
     rust199 = pkgs.stdenv.mkDerivation {
       pname = "ladyshell-rust-toolchain";
       version = "1.99.1";
@@ -73,11 +74,11 @@
     devShells.${system} = {
       ci = pkgs.mkShell {
         packages = [
-          rust199 pkgs.bubblewrap pkgs.util-linux pkgs.python3 pkgs.pkg-config
+          developmentRust pkgs.bubblewrap pkgs.util-linux pkgs.python3 pkgs.pkg-config
         ];
       };
       openssl = pkgs.mkShell {
-        packages = [ rust199 pkgs.pkg-config openssl ];
+        packages = [ developmentRust pkgs.pkg-config openssl ];
         # Structured derivations export only entries in env to child processes.
         env = opensslEnvironment // pkgs.lib.mapAttrs' (name: value:
           # openssl-sys gives target-prefixed variables priority over generic ones.
@@ -87,7 +88,7 @@
         };
       };
       tpm = pkgs.mkShell {
-        packages = [ rust199 pkgs.pkg-config ];
+        packages = [ developmentRust pkgs.pkg-config ];
         buildInputs = [ tpm2Tss openssl ];
         env = opensslEnvironment // pkgs.lib.mapAttrs' (name: value:
           pkgs.lib.nameValuePair "X86_64_UNKNOWN_LINUX_GNU_${name}" value
