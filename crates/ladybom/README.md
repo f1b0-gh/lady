@@ -1,5 +1,7 @@
 # Ladybom
 
+A reviewer needs to inspect dependencies without running an unfamiliar project. Ladybom reads source metadata and reports package identities, constraints and gaps in coverage.
+
 A Rust library for dependency inventories and static analysis. Ladybom reads
 Cargo, Python, npm and Go source metadata, retaining source fingerprints,
 package identities, constraints and coverage gaps. Scanning runs no package
@@ -117,3 +119,5 @@ compatibility. Native tests require explicit `LADYBOM_LADYBUG_BIN` selection.
 collector; offline export does not expand the static scanner's coverage.
 
 [Published 0.1.2 source](https://github.com/f1b0-gh/lady/tree/ladybom-v0.1.2) · [Archive checksum](https://crates.io/api/v1/crates/ladybom/0.1.2)
+
+[Architecture](ARCHITECTURE.md)

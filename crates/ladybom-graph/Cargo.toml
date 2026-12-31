@@ -1,5 +1,5 @@
 [package]
-publish = ["kellnr", "crates-io"]
+publish = ["gitea", "crates-io"]
 name = "ladybom-graph"
 version = "0.1.2"
 edition = "2021"

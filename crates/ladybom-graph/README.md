@@ -31,3 +31,5 @@ analysis from `ladybom_graph::usage` and construct validation plans with
 Snapshot schema version 1 and inventory schema version 2 retain their formats.
 
 [Published 0.1.2 source](https://github.com/f1b0-gh/lady/tree/ladybom-v0.1.2) · [Archive checksum](https://crates.io/api/v1/crates/ladybom-graph/0.1.2)
+
+[Architecture](ARCHITECTURE.md)

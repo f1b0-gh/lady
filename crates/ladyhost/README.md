@@ -307,3 +307,5 @@ for exact source/version comparisons and fresh all-platform advisory coverage;
 historical publication tests do not provide a current security clearance.
 
 [Published 0.2.0 source](https://github.com/f1b0-gh/lady/tree/ladyhost-v0.2.0) · [Archive checksum](https://crates.io/api/v1/crates/ladyhost/0.2.0)
+
+[Architecture](ARCHITECTURE.md)
