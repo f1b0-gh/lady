@@ -353,3 +353,5 @@ Source/fixture checks do not establish a fresh whole-image security clearance.
 [Development rules](AGENTS.md) preserve the component and confinement boundaries.
 
 [Published 0.1.0 source](https://github.com/f1b0-gh/lady/tree/ladyboot-v0.1.0) · [Archive checksum](https://crates.io/api/v1/crates/ladyboot/0.1.0)
+
+[Architecture](ARCHITECTURE.md)

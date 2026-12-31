@@ -351,3 +351,5 @@ Clap belongs to this CLI crate. `ladybom_cli::{Cli, run}` supports composing
 interfaces; the business library does not depend on it.
 
 [Published 0.1.0 source](https://github.com/f1b0-gh/lady/tree/ladybom-v0.1.0) · [Archive checksum](https://crates.io/api/v1/crates/ladybom-cli/0.1.0)
+
+[Architecture](ARCHITECTURE.md)

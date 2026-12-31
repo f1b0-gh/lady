@@ -198,3 +198,5 @@ Lady's own code uses [Apache-2.0](LICENSE). The imported
 [audit validator](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/crates/ladyshell/src/audit/validator/LICENSE-MIT) and
 [audit methods](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/crates/ladyshell/resources/audit/security-audit/LICENSE) retain their MIT notices.
 [Provenance](https://github.com/f1b0-gh/lady/blob/ladyshell-v0.5.0/crates/ladyshell/resources/audit/provenance.json) records their sources and adaptations.
+
+[Architecture](ARCHITECTURE.md)
