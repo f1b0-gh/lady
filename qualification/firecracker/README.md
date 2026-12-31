@@ -30,7 +30,7 @@ Supply the [outer kernel package and modules](../jailer/nested.py) for
 `7.0.0-44-generic`. Run from the checkout root as a regular user.
 
 ```sh
-CARGO_TARGET_DIR="$PWD/target" cargo +stable build --locked --bin ladyshell
+CARGO_TARGET_DIR="$PWD/target" cargo +1.101.0 build --locked --bin ladyshell
 export PYTHONPATH=qualification/isolation:qualification/jailer:qualification/egress
 python3 -B -m unittest discover -s qualification/firecracker
 python3 -B qualification/firecracker/run.py \

@@ -222,7 +222,7 @@ network checks do not exercise the affected QUIC, CMS or specialized crypto/API
 paths. Owner `f1b0-gh` must recheck the scheduled 3.5.10 release on 2026-12-01
 and qualify the scoped update. This records follow-up, not an advisory waiver.
 
-The explicit `openssl` and `tpm` shells select Rust 1.99.1 and native libraries,
+The explicit `openssl` and `tpm` shells select Rust 1.101.0 and native libraries,
 with `OPENSSL_NO_VENDOR=1`, `OPENSSL_STATIC=0` and target-specific equivalents.
 Overriding them leaves the qualified profile. In Ladyshell checks, pass those
 variables explicitly through `env`. Inspect actual linkage and run consumer
