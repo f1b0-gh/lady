@@ -162,7 +162,7 @@ sys.exit(subprocess.run(['/usr/bin/ssh-keygen'] + args).returncode)
     for name in ["old", "new"] {
         let key = t.path().join(format!("{name}-key"));
         assert!(Command::new("/usr/bin/ssh-keygen")
-            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+            .args(["-q", "-t", "ecdsa", "-b", "384", "-N", "", "-f"])
             .arg(&key)
             .status()?
             .success());

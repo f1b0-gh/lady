@@ -6,6 +6,10 @@ in [Ladyhost](../../crates/ladyhost/README.md) and
 [Ladyshell](../../docs/usage.md); these Python scripts are test scenarios, not an
 orchestration API. Keys, private state, exports and results stay outside sources.
 
+New runs generate P-384 SSH credentials. Use fresh host state when moving from
+Ed25519 and retain earlier receipts separately. Follow the
+[host signing policy](../../docs/usage.md) for private keys and agent selection.
+
 ## Offline regression checks
 
 From the Lady repository root:

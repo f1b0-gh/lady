@@ -106,7 +106,64 @@ impl Policy {
     }
 }
 impl Signing {
+    fn signing_blob(public: &[u8]) -> Result<&[u8]> {
+        let mut fields = public.split(|byte| byte.is_ascii_whitespace());
+        let kind = fields.next();
+        let blob = fields.next().unwrap_or_default();
+        ensure!(
+            kind == Some(&b"ecdsa-sha2-nistp384"[..]) && !blob.is_empty(),
+            "SSH publication requires a P-384 signing key"
+        );
+        Ok(blob)
+    }
+
+    fn selected_key(&self) -> Result<Vec<u8>> {
+        // A public key can select an identity in the host's SSH agent.
+        let key = files::read_limited(&self.key, 32 * 1024 * 1024)?;
+        let mut inspect = Command::new(&self.program);
+        if key.starts_with(b"ecdsa-sha2-nistp384 ") {
+            inspect.args(["-l", "-f"]).arg(&self.key);
+            crate::process::capture(inspect, Duration::from_secs(15), 65536)?;
+            return Ok(Self::signing_blob(&key)?.to_vec());
+        }
+        // Derive the public key from the private file itself, ignoring any sidecar.
+        inspect.args(["-y", "-P", "", "-f"]).arg(&self.key);
+        let public = crate::process::capture(inspect, Duration::from_secs(15), 65536)?;
+        Ok(Self::signing_blob(&public)?.to_vec())
+    }
+
+    fn verify_signer(&self, message: &[u8], signature: &Path, selected: &[u8]) -> Result<()> {
+        let mut verify = Command::new(&self.program);
+        verify
+            .args([
+                "-Y",
+                "verify",
+                "-q",
+                "-O",
+                "print-pubkey",
+                "-n",
+                "git",
+                "-f",
+            ])
+            .arg(&self.allowed_signers)
+            .arg("-I")
+            .arg(&self.principal)
+            .arg("-s")
+            .arg(signature);
+        if let Some(path) = &self.revocation_file {
+            verify.arg("-r").arg(path);
+        }
+        let public =
+            crate::process::capture_input(verify, message, Duration::from_secs(15), 65536)?;
+        ensure!(
+            Self::signing_blob(&public)? == selected,
+            "SSH signature does not match the selected publication key"
+        );
+        Ok(())
+    }
+
     fn preflight(&self) -> Result<()> {
+        let selected = self.selected_key()?;
         let temp = tempfile::tempdir()?;
         let message = temp.path().join("preflight");
         let bytes = b"Ladyshell explicit host signing preflight\n";
@@ -116,19 +173,7 @@ impl Signing {
             .arg(&self.key)
             .arg(&message);
         crate::process::capture(sign, Duration::from_secs(15), 65536)?;
-        let mut verify = Command::new(&self.program);
-        verify
-            .args(["-Y", "verify", "-n", "git", "-f"])
-            .arg(&self.allowed_signers)
-            .arg("-I")
-            .arg(&self.principal)
-            .arg("-s")
-            .arg(temp.path().join("preflight.sig"));
-        if let Some(path) = &self.revocation_file {
-            verify.arg("-r").arg(path);
-        }
-        crate::process::capture_input(verify, bytes, Duration::from_secs(15), 65536)?;
-        Ok(())
+        self.verify_signer(bytes, &temp.path().join("preflight.sig"), &selected)
     }
     pub(crate) fn verify_commit(&self, git: &crate::publish::Git, commit: &str) -> Result<()> {
         git.call(&["verify-commit", commit])?;
@@ -162,19 +207,7 @@ impl Signing {
         let temp = tempfile::tempdir()?;
         let signature_path = temp.path().join("commit.sig");
         std::fs::write(&signature_path, signature)?;
-        let mut verify = Command::new(&self.program);
-        verify
-            .args(["-Y", "verify", "-n", "git", "-f"])
-            .arg(&self.allowed_signers)
-            .arg("-I")
-            .arg(&self.principal)
-            .arg("-s")
-            .arg(signature_path);
-        if let Some(path) = &self.revocation_file {
-            verify.arg("-r").arg(path);
-        }
-        crate::process::capture_input(verify, &unsigned, Duration::from_secs(15), 65536)?;
-        Ok(())
+        self.verify_signer(&unsigned, &signature_path, &self.selected_key()?)
     }
     pub(crate) fn git_config(&self) -> Vec<String> {
         let mut config = vec![

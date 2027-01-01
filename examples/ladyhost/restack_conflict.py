@@ -117,7 +117,7 @@ class Trial:
              'scenario_sha256': sha(Path(__file__)), 'model_runs': 0})
         self.key = self.state / 'signing'
         self.trust = self.state / 'allowed_signers'
-        self.command(self.state, 'ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', self.key)
+        self.command(self.state, 'ssh-keygen', '-q', '-t', 'ecdsa', '-b', '384', '-N', '', '-f', self.key)
         self.trust.write_text(EMAIL + ' ' + self.key.with_suffix('.pub').read_text())
         self.git(self.state, 'init', '--bare', self.remote)
         seed = self.state / 'seed'

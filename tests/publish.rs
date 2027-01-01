@@ -276,11 +276,40 @@ fn host_submodule_only_push_does_not_skip_publication() -> Result {
 }
 
 #[test]
+fn explicit_ssh_policy_rejects_retired_keys() -> Result {
+    for profile in [&["-t", "ed25519"][..], &["-t", "ecdsa", "-b", "256"]] {
+        let mut f = Fixture::new()?;
+        let key = f.root.path().join("signing-key");
+        let output = Command::new("ssh-keygen")
+            .args(profile)
+            .args(["-N", "", "-f"])
+            .arg(&key)
+            .output()?;
+        assert!(output.status.success());
+        let allowed = f.root.path().join("allowed-signers");
+        fs::write(
+            &allowed,
+            format!("host@* {}", fs::read_to_string(key.with_extension("pub"))?),
+        )?;
+        let policy = f.root.path().join("policy.json");
+        fs::write(
+            &policy,
+            serde_json::to_vec(
+                &json!({"schema_version":1,"signing":{"key":key,"allowed_signers":allowed,"principal":"host@example.invalid","program":"/usr/bin/ssh-keygen"}}),
+            )?,
+        )?;
+        f.options.policy = Some(policy);
+        assert!(Prepared::new(&f.project, &f.options).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn explicit_ssh_policy_signs_and_retains_signing_evidence() -> Result {
     let mut f = Fixture::new()?;
     let key = f.root.path().join("signing-key");
     let output = Command::new("ssh-keygen")
-        .args(["-t", "ed25519", "-N", "", "-f"])
+        .args(["-t", "ecdsa", "-b", "384", "-N", "", "-f"])
         .arg(&key)
         .output()?;
     assert!(output.status.success());
@@ -319,7 +348,7 @@ fn explicit_signer_preflight_refuses_wrong_principal_and_unavailable_program() -
     let mut f = Fixture::new()?;
     let key = f.root.path().join("key");
     assert!(Command::new("ssh-keygen")
-        .args(["-t", "ed25519", "-N", "", "-f"])
+        .args(["-t", "ecdsa", "-b", "384", "-N", "", "-f"])
         .arg(&key)
         .output()?
         .status
@@ -396,7 +425,7 @@ fn revoked_signer_is_refused_before_any_export() -> Result {
     let mut f = Fixture::new()?;
     let key = f.root.path().join("key");
     assert!(Command::new("ssh-keygen")
-        .args(["-t", "ed25519", "-N", "", "-f"])
+        .args(["-t", "ecdsa", "-b", "384", "-N", "", "-f"])
         .arg(&key)
         .output()?
         .status
@@ -829,7 +858,7 @@ fn changed_policy_refuses_both_recovery_modes_before_any_local_effect() -> Resul
         let mut f = Fixture::new()?;
         let key = f.root.path().join("key");
         assert!(Command::new("ssh-keygen")
-            .args(["-t", "ed25519", "-N", "", "-f"])
+            .args(["-t", "ecdsa", "-b", "384", "-N", "", "-f"])
             .arg(&key)
             .output()?
             .status
@@ -1290,7 +1319,7 @@ fn signing_interruption(boundary: &str, test: &str) -> Result {
     ladyshell::state::create_directory(&state)?;
     let key = f.root.path().join("signing-key");
     assert!(Command::new("/usr/bin/ssh-keygen")
-        .args(["-t", "ed25519", "-N", "", "-f"])
+        .args(["-t", "ecdsa", "-b", "384", "-N", "", "-f"])
         .arg(&key)
         .output()?
         .status
@@ -1612,7 +1641,7 @@ fn killed_during_recovery_preserves_signed_object_lease_host_edits_and_lock_owne
         let index = fs::read(f.project.join(".git/index"))?;
         let key = f.root.path().join("recovery-signing-key");
         assert!(Command::new("/usr/bin/ssh-keygen")
-            .args(["-t", "ed25519", "-N", "", "-f"])
+            .args(["-t", "ecdsa", "-b", "384", "-N", "", "-f"])
             .arg(&key)
             .output()?
             .status

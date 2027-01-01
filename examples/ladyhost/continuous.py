@@ -234,7 +234,7 @@ class Trial:
 
     def agents(self):
         self.env['JJ_CONFIG'] = '/dev/null'
-        self.call('host-signing-key', ['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', self.root / 'signing'])
+        self.call('host-signing-key', ['ssh-keygen', '-q', '-t', 'ecdsa', '-b', '384', '-N', '', '-f', self.root / 'signing'])
         (self.root / 'allowed_signers').write_text('cs@example.invalid ' + (self.root / 'signing.pub').read_text())
         lanes = [self.provision(name) for name in ('statistics', 'ranges', 'rolling')]
         initial = {lane.name: self.current(lane)['sandbox_id'] for lane in lanes}
