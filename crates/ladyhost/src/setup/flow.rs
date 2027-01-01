@@ -182,7 +182,7 @@ pub fn signing(store: &Store, owner: &mut impl Api) -> Result<Value> {
         );
         store.record("signing-key.intent.json", &intent)?;
         let mut cmd = native::command("ssh-keygen");
-        cmd.args(["-q", "-t", "ed25519", "-N", ""])
+        cmd.args(["-q", "-t", "ecdsa", "-b", "384", "-N", ""])
             .arg("-f")
             .arg(&key);
         native::output(cmd, "Host signing key generation")?;
@@ -202,8 +202,8 @@ pub fn signing(store: &Store, owner: &mut impl Api) -> Result<Value> {
         .collect::<Vec<_>>()
         .join(" ");
     ensure!(
-        public.starts_with("ssh-ed25519 ") && public.split_whitespace().count() == 2,
-        "Select an Ed25519 SSH signing key"
+        crate::eligible_signer(&public),
+        "Select a P-384 SSH signing key"
     );
     let keys = resources::list(owner, &format!("/users/{login}/ssh_signing_keys"))?;
     let matching: Vec<_> = keys.iter().filter(|v| v["key"] == public).collect();

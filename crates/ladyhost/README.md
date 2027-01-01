@@ -100,7 +100,7 @@ The guided flow:
 2. Follow the printed local manifest link, create the private App and install it
    on only the selected repository. Setup captures its ID, PEM and installation.
    Ordinary publisher tokens exclude workflow writes and administration.
-3. Generate a separate SSH signing key or select an existing private Ed25519 key
+3. Generate a separate SSH signing key or select an existing private ECDSA P-384 key
    with `--signing-key`. Register its public half with the owner. Git transport
    remains HTTPS; SSH is the signature format.
 4. Prepare a signed workflow commit in a private checkout. Repeated `--check`
@@ -163,7 +163,7 @@ New `init` setups accept these project selections:
 | `--target BRANCH` | Target branch; defaults to `main`. |
 | `--check JSON_ARGV` | One CI command as a JSON array, such as `'["cargo","test","--locked"]'`. Supply 1–16 commands, in execution order, unless adopting a workflow. |
 | `--gh PATH`, `--jj PATH` | Select the host executables; otherwise resolve `gh` and `jj` on PATH. |
-| `--signing-key PATH` | Existing private Ed25519 key; otherwise generate a separate signing key. |
+| `--signing-key PATH` | Existing private ECDSA P-384 key; otherwise generate a separate signing key. |
 | `--ci-check NAME` | Actions check required for integration; defaults to `ci/ladyhost`. |
 | `--workflow-path PATH` | Repository-relative workflow path; defaults to `.github/workflows/ladyhost.yml`. |
 | `--adopt-workflow` | Preserve an existing exact-push workflow instead of generating one; select its path and check name with the preceding options. |

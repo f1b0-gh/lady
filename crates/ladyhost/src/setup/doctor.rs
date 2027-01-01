@@ -268,6 +268,10 @@ pub fn run(store: &Store) -> Result<Value> {
             .take(2)
             .collect::<Vec<_>>()
             .join(" ");
+        ensure!(
+            crate::eligible_signer(&public),
+            "Expected P-384 SSH signing key"
+        );
         ensure!(signer["public"] == public, "Signing key bytes changed");
         let allowed = store.root.join("allowed_signers");
         ensure!(

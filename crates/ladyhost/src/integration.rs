@@ -940,13 +940,17 @@ impl NativeGit {
             "signer trust must be a bounded regular host file"
         );
         let signers = std::fs::read_to_string(&r.allowed_signers)?;
+        let mut entries = signers
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'));
         ensure!(
-            signers
-                .lines()
-                .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
-                .count()
-                == 1,
-            "select one explicit SSH signer entry"
+            entries
+                .next()
+                .and_then(|line| line.split_once(char::is_whitespace))
+                .is_some_and(|(_, public)| crate::eligible_signer(public))
+                && entries.next().is_none(),
+            "select one explicit P-384 SSH signer entry"
         );
         Ok(())
     }

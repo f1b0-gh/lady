@@ -12,6 +12,62 @@ use jjpr::forge::{
 use serde::Deserialize;
 use std::{io::Read, path::PathBuf};
 
+// SSH is a single-signature interoperability boundary. Only P-384
+// role keys may be enrolled, retained or admitted for new integrations.
+pub(crate) fn eligible_signer(public: &str) -> bool {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+
+    let mut fields = public.split_whitespace();
+    let (Some("ecdsa-sha2-nistp384"), Some(blob)) = (fields.next(), fields.next()) else {
+        return false;
+    };
+    if blob.len() > 1024 || public.contains(['\n', '\r', '\0']) {
+        return false;
+    }
+    // Parse the key itself. A caller can change the label on a retired key.
+    let Ok(mut child) = Command::new("/usr/bin/ssh-keygen")
+        .args(["-l", "-f", "-"])
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    let written = child
+        .stdin
+        .take()
+        .is_some_and(|mut pipe| writeln!(pipe, "ecdsa-sha2-nistp384 {blob}").is_ok());
+    let parsed = child.wait_with_output();
+    written
+        && parsed.is_ok_and(|out| {
+            out.status.success()
+                && out.stdout.starts_with(b"384 ")
+                && out.stdout.ends_with(b"(ECDSA)\n")
+        })
+}
+
+#[test]
+fn live_ssh_key_selection() {
+    assert!(eligible_signer(
+        "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBHwNjM+dZNqobebIeo0c1cc1oeuzfySvTR+6+TLT4F432sPIoe/fMVoEsYCyRNiZ12Jd9RmBJnR6nsJ9eYlxKpHIOHmj9fRPK3vhVJ8tXYZ25He9frSYNZ20O21OpO4xtg=="
+    ));
+    assert!(!eligible_signer(
+        "ecdsa-sha2-nistp384 AAAAC3NzaC1lZDI1NTE5AAAAIPUpQh6q6RhqqqrdlASuRqedOMR5iCw7NB4C0YpnEnum"
+    ));
+    for key in [
+        "ssh-ed25519 key",
+        "ecdsa-sha2-nistp256 key",
+        "ecdsa-sha2-nistp384",
+    ] {
+        assert!(!eligible_signer(key));
+    }
+}
+
 pub mod app;
 pub mod ci;
 pub mod conflict_review;
