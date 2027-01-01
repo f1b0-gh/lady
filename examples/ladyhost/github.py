@@ -84,7 +84,7 @@ def prepare(state):
     if workspace.exists():
         raise RuntimeError('workspace already exists; retain and reconcile it')
     key = state/'host-signing'
-    run(['ssh-keygen','-q','-t','ed25519','-N','','-C',full_name,'-f',key])
+    run(['ssh-keygen','-q','-t', 'ecdsa', '-b', '384','-N','','-C',full_name,'-f',key])
     email = f"{identity['id']}+{identity['login']}@users.noreply.github.com"
     (state/'allowed_signers').write_text(email+' '+key.with_suffix('.pub').read_text())
     helper='!'+shlex.quote(str(gh))+' auth git-credential'

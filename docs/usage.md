@@ -683,6 +683,15 @@ Review existing publication receipts before retrying an older commit.
 
 The publication policy determines whether signing is required. If a required
 signature fails, publication stops.
+For SSH signing, provision a fresh P-384 key outside the project with
+`ssh-keygen -t ecdsa -b 384 -f /host/keys/signer`. For a passphrase-protected
+key, load it in the host agent and set `key` to the public file. Pin the
+independently verified public key for the intended principal in
+`allowed_signers`. Use an OpenSSH program with `-Y verify -O print-pubkey`.
+Preflight and commit verification check the actual signing key against
+the selected key. Remove retired keys from the signer file and start a
+new publication attempt after rotation. Keep prior receipts for review.
+This Git signature is classical and provides no post-quantum component.
 A signature proves neither correctness nor human review. No PR or merge is implied.
 
 ```sh

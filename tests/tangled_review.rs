@@ -1312,7 +1312,7 @@ impl MergeFixture {
         )?;
         let key = root.join("key");
         let output = std::process::Command::new("ssh-keygen")
-            .args(["-t", "ed25519", "-N", "", "-f"])
+            .args(["-t", "ecdsa", "-b", "384", "-N", "", "-f"])
             .arg(&key)
             .output()?;
         assert!(output.status.success());
