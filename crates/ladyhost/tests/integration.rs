@@ -512,7 +512,7 @@ fn setup_repository(temp: &Temp) -> (Config, IntegrationRequest, PathBuf) {
     let base = command(&workspace, &["rev-parse", "HEAD"]);
     let key = temp.0.join("signer");
     let out = std::process::Command::new("/usr/bin/ssh-keygen")
-        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .args(["-q", "-t", "ecdsa", "-b", "384", "-N", "", "-f"])
         .arg(&key)
         .output()
         .unwrap();
@@ -590,7 +590,7 @@ fn real_git_refuses_wrong_trust_and_ambient_configuration() {
     let wrong = temp.0.join("wrong");
     assert!(
         std::process::Command::new("/usr/bin/ssh-keygen")
-            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+            .args(["-q", "-t", "ecdsa", "-b", "384", "-N", "", "-f"])
             .arg(&wrong)
             .status()
             .unwrap()
